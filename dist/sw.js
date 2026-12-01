@@ -1,8 +1,8 @@
 // Précache uniquement l’application; le préfixe évite d’effacer les caches d’autres sites.
 const CACHE_PREFIX = "pdfstudio-";
-const CACHE = `${CACHE_PREFIX}v21`;
+const CACHE = `${CACHE_PREFIX}v22`;
 const FILES = [
-  "./", "index.html", "app.js", "compiler.js?v=19", "engine.js", "ocr.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",
+  "./", "index.html", "app.js", "compiler.js?v=19", "engine.js", "ocr.js", "guide.pdf", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "vendor/mupdf.js", "vendor/mupdf-wasm.js", "vendor/mupdf-wasm.wasm",
   ...["LiberationSerif", "LiberationSans", "Carlito"].flatMap((f) => ["Regular", "Bold", "Italic", "BoldItalic"].map((s) => `fonts/${f}-${s}.ttf`)),
   "fonts/LiberationMono-Regular.ttf", "fonts/LiberationMono-Bold.ttf", "fonts/ArchivoBlack-Regular.ttf",

@@ -6,7 +6,7 @@
            xsi:type="TaskPaneApp">
   <Id>5b2f6c1e-8d4a-4f7e-9c3b-2a1d0e9f7b64</Id>
   <Version>1.0.0.0</Version>
-  <ProviderName>PDF Studio</ProviderName>
+  <ProviderName>Decassan Nikaise</ProviderName>
   <DefaultLocale>fr-FR</DefaultLocale>
   <DisplayName DefaultValue="PDF Studio (test local)"/>
   <Description DefaultValue="L’éditeur PDF complet dans Word : modifier un document en PDF, mettre un PDF dans Word, lire le texte d’une image."/>

@@ -105,3 +105,8 @@ footer{display:flex;justify-content:space-between;padding:8px 14px 10px;font-siz
 @keyframes twinkle{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Lien vers le guide, sous les deux actions principales */
+.guide-link{position:relative;margin-top:10px;padding:0;border:0;background:none;color:#ffb59c;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.guide-link:hover{color:#fff}
+.guide-link:disabled{opacity:.5;text-decoration:none}

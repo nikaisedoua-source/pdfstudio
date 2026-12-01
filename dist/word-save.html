@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Decassan Nikaise">
+<meta name="robots" content="noindex">
+<title>Enregistrer le PDF — PDF Studio</title>
+<style>
+@font-face{font-family:"Liberation Sans";src:url(fonts/LiberationSans-Regular.ttf);font-weight:400}
+@font-face{font-family:"Liberation Sans";src:url(fonts/LiberationSans-Bold.ttf);font-weight:700}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:"Liberation Sans",system-ui,sans-serif;background:#eef2f6;color:#18212d;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:14px 22px;background:#10151d;color:#f7fafc}
+.mark{width:30px;height:34px;display:grid;place-items:center;border:1.5px solid #ff794d;color:#ff794d;font-weight:700;font-size:13px;border-radius:4px}
+header strong{display:block;font-size:16px}
+header span{font-size:12px;color:#9da8b7}
+main{flex:1;display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:20px;padding:20px 22px}
+.card{background:#fff;border:1px solid #d7dee7;border-radius:12px;padding:20px;align-self:start}
+h1{font-size:20px;margin:0 0 6px}
+.file{font-weight:700;word-break:break-all;margin:14px 0 2px}
+.size{color:#758092;font-size:13px;margin:0 0 16px}
+button{display:block;width:100%;font:inherit;font-weight:700;border-radius:8px;padding:12px 14px;margin:0 0 10px;cursor:pointer;border:1px solid #d7dee7;background:#f4f7fa;color:#18212d}
+button.primary{background:#ff794d;border-color:#ff794d;color:#201712}
+button.primary:hover{background:#f25d2e}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+.hint{font-size:12.5px;line-height:1.55;color:#5b6878;background:#f4f7fa;border-radius:8px;padding:10px 12px;margin:6px 0 0}
+.status{font-size:13px;margin:10px 0 0;color:#2f9e78;min-height:1.2em}
+.status.err{color:#c2410c}
+iframe{width:100%;height:100%;min-height:60vh;border:1px solid #d7dee7;border-radius:12px;background:#fff}
+footer{padding:8px 22px 12px;font-size:11px;color:#8a96a6}
+@media (max-width:720px){main{grid-template-columns:1fr}}
+</style>
+<script type="module" src="word-save.js?v=3"></script>
+</head>
+<body>
+<header><div class="mark">PDF</div><div><strong>PDF Studio</strong><span>Enregistrer le PDF venu de Word</span></div></header>
+<main>
+  <section class="card">
+    <h1>Ton PDF est prêt</h1>
+    <p class="file" id="name">—</p>
+    <p class="size" id="size"></p>
+    <button id="save" class="primary" type="button" disabled>Enregistrer le PDF…</button>
+    <button id="show" type="button" disabled>Afficher le PDF</button>
+    <p class="hint" id="hint">Le fichier n’a pas quitté ton ordinateur : il est arrivé ici directement depuis Word.</p>
+    <p class="status" id="status" role="status"></p>
+  </section>
+  <iframe id="preview" title="Aperçu du PDF" hidden></iframe>
+</main>
+<footer>PDF Studio · par Decassan Nikaise</footer>
+</body>
+</html>
