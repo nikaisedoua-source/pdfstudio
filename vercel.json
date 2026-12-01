@@ -1,0 +1,41 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/_source/:path*",
+      "destination": "https://www.philippekacou.org/:path*"
+    },
+    {
+      "source": "/_sermon-image/:path*",
+      "destination": "https://api.philippekacou.org/:path*"
+    },
+    {
+      "source": "/vendor/:path*",
+      "destination": "https://cdn.jsdelivr.net/gh/nikaisedoua-source/pdfstudio@main/vendor/:path*"
+    },
+    {
+      "source": "/fonts/:path*",
+      "destination": "https://cdn.jsdelivr.net/gh/nikaisedoua-source/pdfstudio@main/fonts/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/vendor/(.*\\.js)",
+      "headers": [
+        { "key": "Content-Type", "value": "application/javascript; charset=utf-8" }
+      ]
+    },
+    {
+      "source": "/vendor/(.*\\.wasm)",
+      "headers": [
+        { "key": "Content-Type", "value": "application/wasm" }
+      ]
+    },
+    {
+      "source": "/fonts/(.*\\.ttf)",
+      "headers": [
+        { "key": "Content-Type", "value": "font/ttf" }
+      ]
+    }
+  ]
+}
