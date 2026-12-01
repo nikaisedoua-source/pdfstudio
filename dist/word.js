@@ -10,6 +10,8 @@ const $ = (s) => document.querySelector(s);
 const MAX_PDF_BYTES = 200 * 1024 * 1024;
 const MAX_INSERT_PAGES = 300;
 const EDITOR_URL = new URL("word-editor.html", location.href).href;
+const SAVE_URL = new URL("word-save.html", location.href).href;
+const GUIDE_URL = new URL("guide.pdf", location.href).href;
 
 const engine = new Engine(async (f) => new Uint8Array(await (await fetch("fonts/" + f)).arrayBuffer()));
 const state = { inWord: false, pdfName: "", pdfCount: 0, busy: false, dialog: null, pendingPdf: null, ocrPicture: false };
@@ -41,6 +43,7 @@ function refresh() {
   $("#pdfInsert").disabled = !state.inWord || !state.pdfCount;
   $("#openDoc").disabled = !state.inWord;
   $("#openStudio").disabled = !state.inWord;
+  $("#openGuide").disabled = !state.inWord;
   $("#ocrRead").disabled = !state.inWord;
 }
 const messageOf = (e) => (e && (e.message || e.toString())) || "Erreur inconnue";
@@ -301,6 +304,45 @@ function openEditor(pdf) {
   });
 }
 
+/**
+ * Enregistre le PDF sur l'ordinateur. Word de bureau ne sait pas télécharger :
+ *  • si le système propose sa fenêtre « Enregistrer » (Windows, navigateurs
+ *    Chromium), elle s'ouvre directement sur le Bureau ;
+ *  • Word dans un navigateur : téléchargement normal ;
+ *  • Word sur Mac : le PDF s'ouvre dans le navigateur par défaut (le fichier
+ *    voyage dans l'adresse après « # », qui n'est jamais envoyée au serveur),
+ *    avec un bouton pour l'enregistrer sur le Bureau.
+ */
+async function savePdf(bytes, name) {
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  if (typeof window.showSaveFilePicker === "function") {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: name, startIn: "desktop",
+        types: [{ description: "Document PDF", accept: { "application/pdf": [".pdf"] } }],
+      });
+      const out = await handle.createWritable();
+      await out.write(blob);
+      await out.close();
+      return `PDF enregistré : ${handle.name}`;
+    } catch (e) {
+      if (e?.name === "AbortError") return "Enregistrement annulé.";
+      console.warn("showSaveFilePicker", e); // cadre protégé : autre méthode ci-dessous
+    }
+  }
+  if (Office.context.diagnostics?.platform === "OfficeOnline") {
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return "PDF téléchargé : il est dans le dossier Téléchargements.";
+  }
+  if (!wordSupports("OpenBrowserWindowApi", "1.1")) throw new Error("Cette version de Word ne peut pas enregistrer le PDF. Mets Word à jour.");
+  if (bytes.length > 40 * 1024 * 1024) throw new Error("PDF trop lourd pour être transmis au navigateur (40 Mo au plus).");
+  Office.context.ui.openBrowserWindow(`${SAVE_URL}#${encodeURIComponent(name)}|${toBase64(bytes)}`);
+  return "Le PDF s’ouvre dans ton navigateur : clique sur « Enregistrer le PDF » et choisis le Bureau.";
+}
+
 /** Fichier exporté par PDF Studio : proposé à Word, sans rien imposer. */
 function showHandoff({ kind, bytes, meta }) {
   const name = meta.name || (kind === "docx" ? "recueil.docx" : "document.pdf");
@@ -319,8 +361,9 @@ function showHandoff({ kind, bytes, meta }) {
     add("Insérer au curseur", true, async () => { await insertDocx(bytes, false); return "Recueil inséré dans le document."; });
     if (wordSupports("WordApi", "1.3")) add("Nouveau document", false, async () => { await insertDocx(bytes, true); return "Recueil ouvert dans un nouveau document."; });
   } else {
-    $("#handoffText").textContent = `PDF exporté (${(bytes.length / 1048576).toFixed(1)} Mo). Tu peux aussi le mettre dans ce document.`;
-    add("Insérer le texte", true, async () => { openPdfBytes(bytes, name); return insertPdf({ mode: "text", skipMargins: $("#skipMargins").checked, lang: $("#ocrLang").value }); });
+    $("#handoffText").textContent = `PDF exporté (${(bytes.length / 1048576).toFixed(1)} Mo). Enregistre-le sur ton ordinateur ou mets-le dans ce document.`;
+    add("Enregistrer le PDF…", true, () => savePdf(bytes, name));
+    add("Insérer le texte", false, async () => { openPdfBytes(bytes, name); return insertPdf({ mode: "text", skipMargins: $("#skipMargins").checked, lang: $("#ocrLang").value }); });
     add("Insérer en images", false, async () => { openPdfBytes(bytes, name); return insertPdf({ mode: "image" }); });
   }
   $("#handoff").hidden = false;
@@ -343,6 +386,12 @@ function bind() {
   }));
 
   $("#openStudio").onclick = () => run(async () => { await openEditor(null); return "PDF Studio est ouvert."; });
+  $("#openGuide").onclick = () => run(async () => {
+    const res = await fetch(GUIDE_URL);
+    if (!res.ok) throw new Error("Le guide est introuvable.");
+    await openEditor({ bytes: new Uint8Array(await res.arrayBuffer()), name: "Guide PDF Studio.pdf" });
+    return "Le guide est ouvert dans PDF Studio.";
+  });
   $("#openDoc").onclick = () => run(async () => {
     setProgress(1, 3, "Word prépare le PDF du document…");
     const bytes = await currentDocumentAsPdf();

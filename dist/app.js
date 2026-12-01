@@ -243,6 +243,24 @@ async function handlePdfFile(f) {
   finally { setBusy(false); }
 }
 $("#open").onclick = $("#open2").onclick = async () => handlePdfFile(await pickFile($("#fpdf")));
+// Guide de PDF Studio (par Decassan Nikaise) : ouvert seul à la première visite,
+// puis à tout moment avec le bouton « Guide ».
+const GUIDE_SEEN_KEY = "pdfstudio-guide-v1";
+async function openGuide() {
+  try {
+    const res = await fetch("guide.pdf");
+    if (!res.ok) throw new Error(res.status);
+    await handlePdfFile(new File([await res.blob()], "Guide PDF Studio.pdf", { type: "application/pdf" }));
+  } catch (e) { console.error("Guide", e); toast("Impossible d’ouvrir le guide."); }
+}
+$("#btnGuide").onclick = () => openGuide();
+function openGuideFirstTime() {
+  let seen = true;
+  try { seen = localStorage.getItem(GUIDE_SEEN_KEY) === "1"; localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch {}
+  // Jamais dans un cadre (PDF Studio dans Word reçoit le document Word).
+  if (seen || window.self !== window.top || S.count || S.busy) return;
+  openGuide();
+}
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", async (e) => {
   e.preventDefault(); const f = e.dataTransfer.files[0];
@@ -1346,4 +1364,5 @@ addEventListener("beforeunload", (e) => {
 // ---------- démarrage ----------
 renderPanel(); updateChrome();
 $("#loading").remove();
+openGuideFirstTime();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});

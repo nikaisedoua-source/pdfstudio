@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>PDF Studio — Guide de démarrage</title>
+<meta name="author" content="Decassan Nikaise">
+<style>
+@font-face{font-family:"LS";src:url(../fonts/LiberationSans-Regular.ttf)}
+@font-face{font-family:"LS";src:url(../fonts/LiberationSans-Bold.ttf);font-weight:700}
+@font-face{font-family:"LS";src:url(../fonts/LiberationSans-Italic.ttf);font-style:italic}
+@font-face{font-family:"AB";src:url(../fonts/ArchivoBlack-Regular.ttf)}
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+:root{--ink:#18212d;--soft:#5b6878;--line:#e3e8ef;--bg:#f5f7fa;--night:#10151d;--accent:#ff794d;--accent2:#f25d2e;--blue:#5d8df7;--green:#2f9e78}
+html,body{margin:0;padding:0}
+body{font-family:"LS",Arial,sans-serif;color:var(--ink);font-size:10.4pt;line-height:1.48;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;position:relative;overflow:hidden;padding:20mm 18mm 22mm;page-break-after:always;background:#fff}
+.page:last-child{page-break-after:auto}
+.foot{position:absolute;left:18mm;right:18mm;bottom:10mm;display:flex;justify-content:space-between;font-size:8pt;color:#8a96a6;border-top:1px solid var(--line);padding-top:3mm}
+.foot b{color:var(--accent2)}
+.kicker{font-size:8.5pt;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent2);margin:0 0 2mm}
+h1{font-family:"AB","LS",sans-serif;font-weight:400;font-size:25pt;line-height:1.08;margin:0 0 4mm;letter-spacing:-.01em}
+h2{font-size:12.5pt;margin:6mm 0 2mm;display:flex;align-items:center;gap:2.5mm}
+h2 .n{display:inline-grid;place-items:center;width:6.5mm;height:6.5mm;border-radius:50%;background:var(--accent);color:#fff;font-size:9pt}
+p{margin:0 0 2.6mm}
+.lead{font-size:11.5pt;color:var(--soft);max-width:150mm}
+.btn{display:inline-block;padding:.2mm 2mm;border-radius:1.4mm;background:#eef2f7;border:1px solid #d6dee8;font-weight:700;font-size:9pt;white-space:nowrap}
+.btn.o{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.d{background:#202a36;border-color:#202a36;color:#e7edf4}
+kbd{font-family:"LS",sans-serif;font-size:8.6pt;font-weight:700;padding:.1mm 1.6mm;border:1px solid #cfd8e3;border-bottom-width:2px;border-radius:1.2mm;background:#fff}
+ul{margin:0 0 3mm;padding-left:5mm}
+li{margin:0 0 1.4mm}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.card{border:1px solid var(--line);border-radius:3mm;padding:4mm 4.5mm;background:#fff}
+.card h3{margin:0 0 1.5mm;font-size:10.8pt}
+.card p,.card li{font-size:9.6pt}
+.tip{border-left:3px solid var(--green);background:#eef8f4;padding:3mm 4mm;border-radius:0 2mm 2mm 0;font-size:9.6pt;margin:3mm 0}
+.tip b{color:var(--green)}
+.warn{border-left-color:var(--accent);background:#fff4ef}
+.warn b{color:var(--accent2)}
+table{width:100%;border-collapse:collapse;font-size:9.4pt;margin:2mm 0 3mm}
+th{text-align:left;font-size:8pt;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);border-bottom:1.5px solid var(--ink);padding:1.6mm 2mm}
+td{border-bottom:1px solid var(--line);padding:1.8mm 2mm;vertical-align:top}
+td:first-child{width:46mm}
+table.keys td:first-child{width:92mm}
+table.keys td{padding:1.4mm 2mm}
+figure{margin:3mm 0 4mm}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:8.4pt;color:var(--soft);margin-top:1.5mm}
+/* couverture */
+.cover{background:var(--night);color:#f2f5f9;padding:0}
+.cover .glow{position:absolute;inset:0;background:radial-gradient(120mm 90mm at 85% 12%,#ff794d40,transparent 70%),radial-gradient(110mm 90mm at 0% 100%,#5d8df733,transparent 70%)}
+.cover .inner{position:relative;padding:26mm 20mm;height:100%;display:flex;flex-direction:column}
+.cover .mark{width:16mm;height:16mm;border-radius:3.5mm;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-family:"AB";font-size:10pt;color:#fff}
+.cover h1{font-size:44pt;color:#fff;margin:14mm 0 4mm}
+.cover .sub{font-size:14pt;color:#b8c3d1;max-width:130mm}
+.cover .art{margin:14mm 0 0}
+.cover .by{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #2a3544;padding-top:6mm}
+.cover .by strong{display:block;font-size:16pt;color:#fff}
+.cover .by span{color:#8a96a6;font-size:9.5pt}
+.toc{columns:2;column-gap:10mm;margin-top:4mm}
+.toc div{break-inside:avoid;display:flex;gap:3mm;padding:2.2mm 0;border-bottom:1px solid var(--line);font-size:10pt}
+.toc i{font-style:normal;color:var(--accent2);font-weight:700;width:7mm}
+.toc em{margin-left:auto;color:var(--soft);font-style:normal}
+.about{background:var(--night);color:#e7edf4;border-radius:4mm;padding:7mm 8mm;margin-top:6mm}
+.about strong{color:#fff;font-size:15pt;display:block;margin-bottom:1mm}
+.about p{color:#b8c3d1}
+</style>
+</head>
+<body>
+
+<!-- ============ 1. Couverture ============ -->
+<section class="page cover">
+  <div class="glow"></div>
+  <div class="inner">
+    <div class="mark">PDF</div>
+    <h1>PDF Studio<br>Guide de démarrage</h1>
+    <p class="sub">Toutes les fonctions de l’éditeur, expliquées pas à pas : modifier le texte, les images et les pages, enregistrer, créer un recueil et travailler depuis Word.</p>
+    <svg class="art" viewBox="0 0 520 210" aria-hidden="true">
+      <defs><linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#ff794d"/><stop offset="1" stop-color="#f25d2e"/></linearGradient></defs>
+      <rect x="0" y="0" width="520" height="210" rx="14" fill="#18212d" stroke="#2a3544"/>
+      <rect x="0" y="0" width="520" height="30" rx="14" fill="#202a36"/>
+      <circle cx="20" cy="15" r="4" fill="#ff5f57"/><circle cx="34" cy="15" r="4" fill="#febc2e"/><circle cx="48" cy="15" r="4" fill="#28c840"/>
+      <rect x="380" y="8" width="60" height="14" rx="4" fill="#2a3544"/><rect x="446" y="8" width="62" height="14" rx="4" fill="url(#cg)"/>
+      <rect x="12" y="42" width="70" height="156" rx="6" fill="#141b25"/>
+      <rect x="22" y="52" width="50" height="62" rx="3" fill="#fff"/><rect x="22" y="122" width="50" height="62" rx="3" fill="#fff" opacity=".55"/>
+      <rect x="96" y="42" width="300" height="156" rx="6" fill="#e9eef4"/>
+      <rect x="146" y="50" width="200" height="148" fill="#fff"/>
+      <rect x="166" y="66" width="110" height="10" rx="2" fill="#18212d"/>
+      <rect x="166" y="84" width="160" height="5" rx="2" fill="#c9d2de"/><rect x="166" y="94" width="150" height="5" rx="2" fill="#c9d2de"/>
+      <rect x="160" y="104" width="172" height="28" rx="3" fill="none" stroke="#ff794d" stroke-width="2" stroke-dasharray="5 4"/>
+      <rect x="166" y="111" width="140" height="5" rx="2" fill="#18212d"/><rect x="166" y="120" width="120" height="5" rx="2" fill="#18212d"/>
+      <rect x="166" y="142" width="80" height="44" rx="3" fill="#ffe3d8"/><path d="M172 180 l18-18 12 12 9-9 18 15" fill="none" stroke="#ff794d" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect x="406" y="42" width="102" height="156" rx="6" fill="#141b25"/>
+      <rect x="416" y="54" width="60" height="6" rx="3" fill="#ff794d"/>
+      <rect x="416" y="70" width="82" height="14" rx="3" fill="#202a36"/><rect x="416" y="90" width="82" height="14" rx="3" fill="#202a36"/><rect x="416" y="110" width="82" height="14" rx="3" fill="#202a36"/>
+      <rect x="416" y="170" width="82" height="16" rx="4" fill="url(#cg)"/>
+    </svg>
+    <div class="by">
+      <div><span>Conçu et développé par</span><strong>Decassan Nikaise</strong></div>
+      <div style="text-align:right"><span>PDF Studio · version 1.3<br>Traitement 100 % local</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. Bienvenue ============ -->
+<section class="page">
+  <p class="kicker">Bienvenue</p>
+  <h1>Prendre en main PDF Studio</h1>
+  <p class="lead">PDF Studio modifie vos PDF directement sur votre appareil : le texte, les images, les pages, les formulaires et les informations du document. Rien n’est envoyé sur Internet.</p>
+
+  <h2><span class="n">1</span>Ouvrir un document</h2>
+  <div class="grid">
+    <div class="card"><h3>Un PDF existant</h3><p>Cliquez sur <span class="btn">Ouvrir un PDF</span> (en haut) ou <span class="btn o">Choisir un PDF</span>, ou glissez simplement le fichier sur la fenêtre.</p><p>Un PDF protégé demande son mot de passe : saisissez-le puis <span class="btn">Déverrouiller</span>.</p></div>
+    <div class="card"><h3>Une page blanche</h3><p>Cliquez sur <span class="btn">Nouveau</span> ou <span class="btn d">Document vierge</span> pour partir d’un PDF vide et y ajouter textes et images.</p><p>Taille maximale d’un PDF : 200 Mio.</p></div>
+  </div>
+
+  <h2><span class="n">2</span>Revoir ce guide</h2>
+  <p>Le guide s’ouvre tout seul la première fois. Pour le rouvrir plus tard, cliquez sur <span class="btn">Guide</span> dans la barre du haut. Le guide est lui-même un PDF : vous pouvez vous entraîner dessus sans risque.</p>
+
+  <div class="tip"><b>Confidentialité.</b> Tous les traitements (lecture, modification, OCR, export) se font dans votre navigateur. Seule la création d’un recueil lit les prédications en ligne.</div>
+
+  <h2 style="margin-top:8mm">Sommaire</h2>
+  <div class="toc">
+    <div><i>01</i>L’interface<em>p. 3</em></div>
+    <div><i>02</i>Modifier le texte existant<em>p. 4</em></div>
+    <div><i>03</i>Ajouter du texte · Éditeur complet<em>p. 5</em></div>
+    <div><i>04</i>Images et retouche par OCR<em>p. 6</em></div>
+    <div><i>05</i>Pages et navigation<em>p. 7</em></div>
+    <div><i>06</i>Document, formulaires, sécurité<em>p. 8</em></div>
+    <div><i>07</i>Enregistrer le PDF<em>p. 9</em></div>
+    <div><i>08</i>Créer un recueil de prédications<em>p. 9</em></div>
+    <div><i>09</i>PDF Studio dans Word<em>p. 10</em></div>
+    <div><i>10</i>Raccourcis · À propos<em>p. 10</em></div>
+  </div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 2</span></div>
+</section>
+
+<!-- ============ 3. Interface ============ -->
+<section class="page">
+  <p class="kicker">01 · L’interface</p>
+  <h1>Tout est à sa place</h1>
+  <figure>
+    <svg viewBox="0 0 640 300">
+      <rect width="640" height="300" rx="12" fill="#10151d"/>
+      <rect x="8" y="8" width="624" height="34" rx="8" fill="#18212d"/>
+      <rect x="18" y="16" width="18" height="18" rx="4" fill="#ff794d"/><rect x="42" y="20" width="60" height="10" rx="3" fill="#e7edf4"/>
+      <rect x="170" y="19" width="120" height="12" rx="3" fill="#2a3544"/>
+      <rect x="380" y="16" width="66" height="18" rx="4" fill="#ff794d"/><rect x="452" y="16" width="40" height="18" rx="4" fill="#2a3544"/><rect x="498" y="16" width="40" height="18" rx="4" fill="#2a3544"/><rect x="544" y="16" width="40" height="18" rx="4" fill="#2a3544"/><rect x="590" y="16" width="36" height="18" rx="4" fill="#ff794d"/>
+      <rect x="8" y="48" width="624" height="28" rx="6" fill="#f5f7fa"/>
+      <g fill="#d6dee8"><rect x="18" y="55" width="44" height="14" rx="3"/><rect x="66" y="55" width="44" height="14" rx="3"/><rect x="130" y="55" width="44" height="14" rx="3" fill="#18212d"/><rect x="178" y="55" width="60" height="14" rx="3"/><rect x="242" y="55" width="62" height="14" rx="3"/><rect x="308" y="55" width="62" height="14" rx="3"/><rect x="374" y="55" width="70" height="14" rx="3"/><rect x="520" y="55" width="100" height="14" rx="3"/></g>
+      <rect x="8" y="82" width="92" height="210" rx="6" fill="#141b25"/>
+      <rect x="22" y="94" width="64" height="80" rx="3" fill="#fff"/><rect x="22" y="182" width="64" height="80" rx="3" fill="#fff" opacity=".5"/>
+      <rect x="106" y="82" width="390" height="210" rx="6" fill="#e3e9f0"/>
+      <rect x="196" y="90" width="210" height="202" fill="#fff"/>
+      <rect x="214" y="108" width="120" height="10" rx="2" fill="#18212d"/>
+      <rect x="214" y="126" width="170" height="5" rx="2" fill="#c9d2de"/><rect x="214" y="136" width="160" height="5" rx="2" fill="#c9d2de"/><rect x="214" y="146" width="170" height="5" rx="2" fill="#c9d2de"/>
+      <rect x="214" y="160" width="90" height="60" rx="3" fill="#ffe3d8"/>
+      <rect x="502" y="82" width="130" height="210" rx="6" fill="#fff"/>
+      <rect x="512" y="94" width="70" height="8" rx="3" fill="#18212d"/>
+      <g fill="#eef2f7"><rect x="512" y="110" width="110" height="20" rx="3"/><rect x="512" y="136" width="110" height="20" rx="3"/><rect x="512" y="162" width="110" height="20" rx="3"/></g>
+      <rect x="512" y="262" width="110" height="20" rx="4" fill="#ff794d"/>
+      <g font-family="LS,Arial" font-weight="700" font-size="13" fill="#fff" text-anchor="middle">
+        <circle cx="140" cy="25" r="11" fill="#5d8df7"/><text x="140" y="30">1</text>
+        <circle cx="356" cy="25" r="11" fill="#5d8df7"/><text x="356" y="30">2</text>
+        <circle cx="490" cy="62" r="11" fill="#5d8df7"/><text x="490" y="67">3</text>
+        <circle cx="54" cy="278" r="11" fill="#5d8df7"/><text x="54" y="283">4</text>
+        <circle cx="450" cy="270" r="11" fill="#5d8df7"/><text x="450" y="275">5</text>
+        <circle cx="566" cy="244" r="11" fill="#5d8df7"/><text x="566" y="249">6</text>
+      </g>
+    </svg>
+    <figcaption>La fenêtre de PDF Studio et ses six zones.</figcaption>
+  </figure>
+  <table>
+    <tr><th>Zone</th><th>À quoi elle sert</th></tr>
+    <tr><td><b>1 · Nom du document</b></td><td>Nom du fichier ouvert, nombre de pages, page active, et « chiffré » si le PDF est protégé.</td></tr>
+    <tr><td><b>2 · Barre du haut</b></td><td><span class="btn o">Créer un recueil</span> · <span class="btn">DEC DOCX ↗</span> (ouvre l’application DEC DOCX) · <span class="btn">Guide</span> · <span class="btn">Nouveau</span> · <span class="btn">Ouvrir un PDF</span> · <span class="btn o">Enregistrer</span>.</td></tr>
+    <tr><td><b>3 · Barre d’outils</b></td><td><b>Historique</b> (Annuler, Rétablir) · <b>Édition</b> (Modifier, Ajouter du texte, Éditeur complet, Ajouter une image, Retoucher une image) · <b>Vue</b> (zoom −/+, Ajuster) · navigation entre pages ‹ ›.</td></tr>
+    <tr><td><b>4 · Pages</b></td><td>Les miniatures de toutes les pages. Cliquez sur une miniature pour y aller.</td></tr>
+    <tr><td><b>5 · Page</b></td><td>La page en cours. Cliquez sur un texte ou une image pour le sélectionner ; vous pouvez y glisser une image.</td></tr>
+    <tr><td><b>6 · Inspecteur</b></td><td>Les réglages de l’élément sélectionné. Sans sélection : le document (métadonnées, pages, formulaires, export).</td></tr>
+  </table>
+  <div class="tip"><b>Astuce.</b> Le bandeau « Mise à jour » présente les nouveautés : <span class="btn">Découvrir la nouveauté</span> ou <span class="btn">Plus tard</span> pour le masquer.</div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 3</span></div>
+</section>
+
+<!-- ============ 4. Modifier le texte ============ -->
+<section class="page">
+  <p class="kicker">02 · Texte</p>
+  <h1>Modifier le texte existant</h1>
+  <p class="lead">Avec l’outil <span class="btn d">Modifier</span>, le texte du PDF se corrige comme dans un traitement de texte, en gardant sa police d’origine quand c’est possible.</p>
+
+  <h2><span class="n">1</span>Sélectionner et écrire</h2>
+  <ul>
+    <li>Cliquez sur un texte de la page : il s’entoure d’un cadre. Double-cliquez (ou utilisez l’inspecteur) pour l’éditer.</li>
+    <li>Tapez votre correction, puis validez avec <span class="btn">Appliquer</span> (<kbd>Ctrl</kbd>+<kbd>Entrée</kbd>) ou abandonnez avec <span class="btn">Annuler</span> (<kbd>Échap</kbd>).</li>
+    <li>Pour un long passage, <span class="btn">Ouvrir l’éditeur grand format</span> donne une grande zone d’écriture.</li>
+    <li>Si une page ne montre aucun texte sélectionnable, cliquez sur <span class="btn">Détecter le texte de cette page</span>.</li>
+  </ul>
+
+  <h2><span class="n">2</span>La barre de formatage</h2>
+  <figure>
+    <svg viewBox="0 0 640 64">
+      <rect width="640" height="64" rx="10" fill="#18212d"/>
+      <g font-family="LS,Arial" font-size="13" fill="#e7edf4">
+        <rect x="10" y="14" width="150" height="36" rx="6" fill="#202a36"/><text x="22" y="37">Police d’origine ▾</text>
+        <rect x="168" y="14" width="56" height="36" rx="6" fill="#202a36"/><text x="182" y="37">12 pt</text>
+        <rect x="232" y="14" width="56" height="36" rx="6" fill="#202a36"/><text x="244" y="37">1,2 ×</text>
+        <rect x="300" y="14" width="34" height="36" rx="6" fill="#ff794d"/><text x="311" y="37" font-weight="700" fill="#fff">G</text>
+        <rect x="338" y="14" width="34" height="36" rx="6" fill="#202a36"/><text x="351" y="37" font-style="italic">I</text>
+        <rect x="376" y="14" width="34" height="36" rx="6" fill="#202a36"/><text x="387" y="37" text-decoration="underline">S</text>
+        <rect x="414" y="14" width="34" height="36" rx="6" fill="#202a36"/><text x="425" y="37" text-decoration="line-through">B</text>
+        <rect x="460" y="14" width="36" height="36" rx="6" fill="#202a36"/><circle cx="478" cy="32" r="10" fill="#1e40af"/>
+        <rect x="506" y="14" width="124" height="36" rx="6" fill="#202a36"/><text x="518" y="37">⟸   ↔   ⟹</text>
+      </g>
+    </svg>
+    <figcaption>La barre apparaît au-dessus du texte en cours d’édition ; les mêmes réglages sont dans l’inspecteur.</figcaption>
+  </figure>
+  <table>
+    <tr><th>Réglage</th><th>Effet</th></tr>
+    <tr><td><b>Police</b></td><td>Les polices du document (police d’origine) ou une police de remplacement : sans empattement, avec empattement, à chasse fixe.</td></tr>
+    <tr><td><b>Taille · Interligne</b></td><td>Taille en points ; interligne en multiple de la taille (0,8 à 3).</td></tr>
+    <tr><td><b>Gras · Italique</b></td><td><kbd>Ctrl</kbd>+<kbd>B</kbd> · <kbd>Ctrl</kbd>+<kbd>I</kbd>.</td></tr>
+    <tr><td><b>Souligné · Barré</b></td><td><kbd>Ctrl</kbd>+<kbd>U</kbd> · <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd>. Ils sont réellement écrits dans le PDF exporté.</td></tr>
+    <tr><td><b>Couleur · Alignement</b></td><td>Couleur du texte ; aligné à gauche, centré ou à droite.</td></tr>
+  </table>
+
+  <h2><span class="n">3</span>Déplacer, redimensionner, supprimer</h2>
+  <p>Saisissez la poignée <b>✥</b> pour déplacer le bloc, et les poignées des bords pour changer sa largeur. <span class="btn">Supprimer ce texte</span> (ou la touche <kbd>Suppr</kbd>) efface le bloc sélectionné.</p>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 4</span></div>
+</section>
+
+<!-- ============ 5. Ajouter du texte ============ -->
+<section class="page">
+  <p class="kicker">03 · Écrire</p>
+  <h1>Ajouter du texte</h1>
+
+  <h2><span class="n">1</span>Un bloc de texte sur la page</h2>
+  <p>Choisissez <span class="btn">Ajouter du texte</span>, cliquez à l’endroit voulu sur la page, puis tapez. Le bloc se règle ensuite comme un texte existant : police, taille, couleur, alignement, déplacement avec ✥ et redimensionnement.</p>
+
+  <h2><span class="n">2</span>L’éditeur complet <span style="font-weight:400">📝</span></h2>
+  <p>Pour rédiger librement (une lettre, une page entière), cliquez sur <span class="btn">Éditeur complet 📝</span>. Une grande fenêtre de rédaction s’ouvre.</p>
+  <figure>
+    <svg viewBox="0 0 640 200">
+      <rect width="640" height="200" rx="12" fill="#fff" stroke="#e3e8ef"/>
+      <rect x="0" y="0" width="640" height="44" rx="12" fill="#f5f7fa"/>
+      <g><circle cx="24" cy="22" r="8" fill="#18212d"/><circle cx="46" cy="22" r="8" fill="#4b5563"/><circle cx="68" cy="22" r="8" fill="#1e40af"/><circle cx="90" cy="22" r="8" fill="#b91c1c"/><circle cx="112" cy="22" r="8" fill="#15803d"/><circle cx="134" cy="22" r="8" fill="#c2410c"/></g>
+      <g font-family="LS,Arial" font-size="12" fill="#18212d">
+        <rect x="156" y="10" width="110" height="24" rx="5" fill="#eef2f7"/><text x="166" y="27">⟸  ↔  ⟹  ☰</text>
+        <rect x="274" y="10" width="66" height="24" rx="5" fill="#eef2f7"/><text x="283" y="27">• Puces</text>
+        <rect x="346" y="10" width="56" height="24" rx="5" fill="#eef2f7"/><text x="355" y="27">1. Num</text>
+        <rect x="408" y="10" width="44" height="24" rx="5" fill="#eef2f7"/><text x="416" y="27">MAJ</text>
+        <rect x="458" y="10" width="40" height="24" rx="5" fill="#eef2f7"/><text x="467" y="27">min</text>
+        <rect x="504" y="10" width="64" height="24" rx="5" fill="#eef2f7"/><text x="512" y="27">📅 Date</text>
+      </g>
+      <rect x="24" y="60" width="300" height="9" rx="3" fill="#18212d"/>
+      <rect x="24" y="80" width="560" height="6" rx="3" fill="#c9d2de"/><rect x="24" y="94" width="520" height="6" rx="3" fill="#c9d2de"/><rect x="24" y="108" width="540" height="6" rx="3" fill="#c9d2de"/>
+      <g font-family="LS,Arial" font-size="12" font-weight="700">
+        <rect x="196" y="150" width="64" height="30" rx="6" fill="#eef2f7"/><text x="228" y="170" fill="#18212d" text-anchor="middle">Fermer</text>
+        <rect x="268" y="150" width="196" height="30" rx="6" fill="#202a36"/><text x="366" y="170" fill="#fff" text-anchor="middle">Créer une page avec ce texte</text>
+        <rect x="472" y="150" width="150" height="30" rx="6" fill="#ff794d"/><text x="547" y="170" fill="#fff" text-anchor="middle">Insérer sur la page</text>
+      </g>
+    </svg>
+  </figure>
+  <table>
+    <tr><th>Outil</th><th>Effet</th></tr>
+    <tr><td><b>Couleurs</b></td><td>Noir, gris, bleu, rouge, vert, orange.</td></tr>
+    <tr><td><b>Alignement</b></td><td>Gauche, centré, droite, justifié.</td></tr>
+    <tr><td><b>• Puces · 1. Num</b></td><td>Liste à puces ou numérotée.</td></tr>
+    <tr><td><b>MAJ · min</b></td><td>Passe la sélection en MAJUSCULES ou en minuscules.</td></tr>
+    <tr><td><b>📅 Date</b></td><td>Insère la date du jour.</td></tr>
+    <tr><td><b>Créer une page avec ce texte</b></td><td>Ajoute une nouvelle page PDF contenant le texte mis en forme.</td></tr>
+    <tr><td><b>Insérer sur la page</b></td><td>Place le texte sur la page en cours, où vous pourrez le déplacer.</td></tr>
+  </table>
+  <div class="tip"><b>Bon à savoir.</b> La touche <kbd>Tab</kbd> insère une tabulation dans le texte au lieu de changer de champ.</div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 5</span></div>
+</section>
+
+<!-- ============ 6. Images ============ -->
+<section class="page">
+  <p class="kicker">04 · Images</p>
+  <h1>Images et retouche par OCR</h1>
+
+  <div class="grid">
+    <div class="card"><h3>Ajouter une image</h3><p><span class="btn">Ajouter une image</span>, puis choisissez le fichier — ou glissez directement une image sur la page. Déplacez-la et redimensionnez-la avec ses poignées.</p></div>
+    <div class="card"><h3>Modifier une image</h3><p>Cliquez sur une image du PDF : l’inspecteur propose <span class="btn">Remplacer l’image…</span> et <span class="btn">Supprimer l’image</span>.</p></div>
+  </div>
+
+  <h2><span class="n">1</span>Remplacer une image</h2>
+  <figure>
+    <svg viewBox="0 0 640 130">
+      <g font-family="LS,Arial" font-size="12" fill="#18212d">
+        <rect x="0" y="0" width="300" height="130" rx="10" fill="#f5f7fa"/>
+        <rect x="60" y="18" width="180" height="80" rx="4" fill="#ffe3d8" stroke="#ff794d" stroke-width="2"/>
+        <path d="M70 92 l40-40 30 30 22-22 66 32" fill="none" stroke="#ff794d" stroke-width="3" stroke-linejoin="round"/>
+        <text x="150" y="118" text-anchor="middle" font-weight="700">Remplir la zone (même forme)</text>
+        <rect x="340" y="0" width="300" height="130" rx="10" fill="#f5f7fa"/>
+        <rect x="400" y="18" width="180" height="80" rx="4" fill="#fff" stroke="#c9d2de" stroke-dasharray="4 3"/>
+        <rect x="450" y="18" width="80" height="80" rx="4" fill="#dfe8fd" stroke="#5d8df7" stroke-width="2"/>
+        <circle cx="490" cy="58" r="20" fill="#5d8df7"/>
+        <text x="490" y="118" text-anchor="middle" font-weight="700">Ajuster (proportions, tout voir)</text>
+      </g>
+    </svg>
+  </figure>
+  <p><b>Remplir la zone</b> (par défaut) : la nouvelle image prend exactement la place et la forme de l’ancienne. <b>Ajuster</b> : l’image garde ses proportions et reste entièrement visible, centrée dans la zone.</p>
+
+  <h2><span class="n">2</span>Retoucher un texte dans une image</h2>
+  <p>Pour corriger un mot « aplati » dans un scan ou une photo :</p>
+  <ul>
+    <li>Choisissez <span class="btn">Retoucher une image</span> (ou <span class="btn">Modifier un texte dans cette image</span> dans l’inspecteur).</li>
+    <li>Tracez un rectangle sur le texte à corriger : la reconnaissance de caractères (OCR) pré-remplit le texte trouvé.</li>
+    <li>Corrigez le texte, choisissez la <b>langue de reconnaissance</b> (français, anglais, russe) et la <b>couleur du fond</b> qui masquera l’ancien texte. <span class="btn">↻ Reconnaître (OCR)</span> relance la lecture.</li>
+    <li>Validez : l’ancien texte est masqué et le nouveau est écrit à sa place, en une seule étape.</li>
+  </ul>
+  <div class="tip"><b>Hors ligne.</b> L’OCR fonctionne sans Internet : les langues sont incluses dans PDF Studio.</div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 6</span></div>
+</section>
+
+<!-- ============ 7. Pages ============ -->
+<section class="page">
+  <p class="kicker">05 · Pages</p>
+  <h1>Pages et navigation</h1>
+
+  <h2><span class="n">1</span>Se déplacer dans le document</h2>
+  <table>
+    <tr><th>Action</th><th>Comment</th></tr>
+    <tr><td><b>Aller à une page</b></td><td>Cliquez sur sa miniature, ou utilisez ‹ › dans la barre d’outils.</td></tr>
+    <tr><td><b>Page précédente / suivante</b></td><td><kbd>Page ↑</kbd> · <kbd>Page ↓</kbd></td></tr>
+    <tr><td><b>Première / dernière page</b></td><td><kbd>Début</kbd> · <kbd>Fin</kbd></td></tr>
+    <tr><td><b>Zoom</b></td><td><span class="btn">−</span> <span class="btn">+</span> ; <span class="btn">Ajuster</span> met la page à la largeur de l’écran.</td></tr>
+  </table>
+
+  <h2><span class="n">2</span>Organiser les pages</h2>
+  <p>Sans sélection sur la page, l’inspecteur affiche la section <b>Pages et formulaire</b> pour la page en cours :</p>
+  <figure>
+    <svg viewBox="0 0 640 96">
+      <g font-family="LS,Arial" font-size="12" font-weight="700" fill="#18212d">
+        <rect x="0" y="0" width="100" height="40" rx="7" fill="#eef2f7"/><text x="50" y="25" text-anchor="middle">↺ −90°</text>
+        <rect x="108" y="0" width="100" height="40" rx="7" fill="#eef2f7"/><text x="158" y="25" text-anchor="middle">↻ +90°</text>
+        <rect x="216" y="0" width="100" height="40" rx="7" fill="#eef2f7"/><text x="266" y="25" text-anchor="middle">Monter</text>
+        <rect x="324" y="0" width="100" height="40" rx="7" fill="#eef2f7"/><text x="374" y="25" text-anchor="middle">Descendre</text>
+        <rect x="432" y="0" width="100" height="40" rx="7" fill="#eef2f7"/><text x="482" y="25" text-anchor="middle">Dupliquer</text>
+        <rect x="540" y="0" width="100" height="40" rx="7" fill="#fde2dc"/><text x="590" y="25" text-anchor="middle" fill="#b91c1c">Supprimer</text>
+        <rect x="0" y="52" width="200" height="40" rx="7" fill="#202a36"/><text x="100" y="77" text-anchor="middle" fill="#fff">Extraire cette page…</text>
+        <rect x="208" y="52" width="232" height="40" rx="7" fill="#202a36"/><text x="324" y="77" text-anchor="middle" fill="#fff">Insérer un PDF après cette page…</text>
+        <rect x="448" y="52" width="192" height="40" rx="7" fill="#ff794d"/><text x="544" y="77" text-anchor="middle" fill="#fff">Fusionner un PDF à la fin…</text>
+      </g>
+    </svg>
+  </figure>
+  <table>
+    <tr><th>Bouton</th><th>Effet</th></tr>
+    <tr><td><b>Pivoter −90° / +90°</b></td><td>Tourne la page d’un quart de tour.</td></tr>
+    <tr><td><b>Monter · Descendre</b></td><td>Change la place de la page dans le document.</td></tr>
+    <tr><td><b>Dupliquer · Supprimer</b></td><td>Copie la page juste après, ou la retire du document.</td></tr>
+    <tr><td><b>Extraire cette page…</b></td><td>Enregistre la page seule dans un nouveau PDF.</td></tr>
+    <tr><td><b>Insérer un PDF après cette page…</b></td><td>Ajoute toutes les pages d’un autre PDF à cet endroit.</td></tr>
+    <tr><td><b>Fusionner un PDF à la fin…</b></td><td>Ajoute un autre PDF à la suite du document.</td></tr>
+  </table>
+  <div class="tip warn"><b>Erreur ?</b> Toute action se défait avec <span class="btn">Annuler</span> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) et se refait avec <span class="btn">Rétablir</span> (<kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>Z</kbd> ou <kbd>Ctrl</kbd>+<kbd>Y</kbd>).</div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 7</span></div>
+</section>
+
+<!-- ============ 8. Document ============ -->
+<section class="page">
+  <p class="kicker">06 · Document</p>
+  <h1>Document, formulaires, sécurité</h1>
+  <p class="lead">Cliquez dans une zone vide de la page (ou <kbd>Échap</kbd>) : l’inspecteur montre les informations du document entier.</p>
+
+  <div class="grid">
+    <div class="card"><h3>Métadonnées</h3><p>Titre, auteur, sujet et mots-clés du PDF, tels que les affichent les lecteurs PDF et les moteurs de recherche. Modifiez-les puis cliquez sur <span class="btn o">Enregistrer les métadonnées</span>. Les dates de création et de modification sont indiquées dessous.</p></div>
+    <div class="card"><h3>Formulaires</h3><p>Les champs de la page (texte, cases…) s’affichent dans <b>Pages et formulaire</b>. Remplissez-les puis <span class="btn">Appliquer les champs</span> : les valeurs sont écrites dans le formulaire, sans aplatir la page. Les champs en lecture seule sont signalés.</p></div>
+    <div class="card"><h3>Pièces jointes</h3><p>La liste des fichiers joints au PDF. Ils sont conservés à l’enregistrement en mode fidélité.</p></div>
+    <div class="card"><h3>Intégrité et chiffrement</h3><p>Version PDF, créateur, producteur, annotations, liens et rotation de la page. Si le fichier était abîmé : « Structure réparée à l’ouverture ». Un PDF protégé garde son chiffrement (« Chiffrement conservé »).</p></div>
+  </div>
+
+  <h2><span class="n">1</span>Ouvrir un PDF protégé</h2>
+  <p>À l’ouverture, PDF Studio demande le mot de passe. Saisissez-le et cliquez sur <span class="btn">Déverrouiller</span>. En cas d’erreur, le message « Mot de passe incorrect » vous invite à réessayer.</p>
+
+  <figure>
+    <svg viewBox="0 0 640 120">
+      <rect width="640" height="120" rx="12" fill="#f5f7fa"/>
+      <rect x="170" y="14" width="300" height="92" rx="10" fill="#fff" stroke="#e3e8ef"/>
+      <g font-family="LS,Arial" font-size="12" fill="#18212d">
+        <text x="190" y="38" font-weight="700">🔒 Ce PDF est protégé</text>
+        <rect x="190" y="48" width="260" height="24" rx="5" fill="#eef2f7"/><text x="200" y="65" fill="#8a96a6">••••••••</text>
+        <rect x="302" y="78" width="66" height="22" rx="5" fill="#eef2f7"/><text x="312" y="93">Annuler</text>
+        <rect x="374" y="78" width="76" height="22" rx="5" fill="#ff794d"/><text x="381" y="93" fill="#fff" font-weight="700">Déverrouiller</text>
+      </g>
+    </svg>
+  </figure>
+  <div class="tip"><b>Conseil.</b> Vérifiez les métadonnées avant d’envoyer un PDF : c’est le titre qui s’affiche dans l’onglet du lecteur.</div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 8</span></div>
+</section>
+
+<!-- ============ 9. Enregistrer + Recueil ============ -->
+<section class="page">
+  <p class="kicker">07 · Enregistrer</p>
+  <h1>Enregistrer le PDF</h1>
+  <p>Cliquez sur <span class="btn o">Enregistrer</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Le mode d’export se choisit dans la section <b>Export</b> de l’inspecteur :</p>
+  <div class="grid">
+    <div class="card"><h3>Fidélité intégrale</h3><p>Conserve tous les objets du fichier : pièces jointes, signets, formulaires, annotations, calques, métadonnées et chiffrement. Fichier : <i>nom</i>-modifie.pdf</p></div>
+    <div class="card"><h3>Compact</h3><p>Une copie allégée : les objets inutilisés sont supprimés, tout ce qui est utilisé reste. Fichier : <i>nom</i>-compact.pdf</p></div>
+  </div>
+  <p style="margin-top:3mm">Le PDF d’origine n’est jamais écrasé : vous obtenez toujours un nouveau fichier.</p>
+
+  <p class="kicker" style="margin-top:8mm">08 · Recueil</p>
+  <h1>Créer un recueil de prédications</h1>
+  <p><span class="btn o">Créer un recueil</span> réunit les prédications publiées en un livre : « Le livre du prophète Kacou Philippe ». Les textes sont repris sans reformulation.</p>
+  <table>
+    <tr><th>Option</th><th>Choix</th></tr>
+    <tr><td><b>Langue</b></td><td>Français, English, Español, Português — ou toutes les langues disponibles.</td></tr>
+    <tr><td><b>Sélection Kc.</b></td><td>Les numéros voulus, par exemple <i>1, 5, 8, 10, 160</i>. Une estimation de durée s’affiche.</td></tr>
+    <tr><td><b>Format</b></td><td>A4 · standard, A5 · livre, A6 · poche.</td></tr>
+    <tr><td><b>Police · Taille</b></td><td>Georgia, Palatino, Garamond ou Arial ; de 10 à 16 pt.</td></tr>
+    <tr><td><b>Présentation</b></td><td>Noir et blanc · simple, Premium · éditorial, Ultra · haut de gamme.</td></tr>
+  </table>
+  <p>Cliquez sur <span class="btn o">Préparer le recueil</span>. Ensuite : <span class="btn">Aperçu PDF</span> (sommaire cliquable, à imprimer ou enregistrer en PDF) ou <span class="btn o">Télécharger le DOCX</span> pour Word ou LibreOffice. Pour continuer la mise en page, ouvrez le DOCX dans <span class="btn">DEC DOCX ↗</span>.</p>
+  <div class="tip warn"><b>Internet requis.</b> Le recueil lit les prédications sur le site au moment de la préparation.</div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 9</span></div>
+</section>
+
+<!-- ============ 10. Word + Raccourcis + À propos ============ -->
+<section class="page">
+  <p class="kicker">09 · Word</p>
+  <h1>PDF Studio dans Word</h1>
+  <p>L’extension Word ajoute un bouton <span class="btn o">PDF Studio</span> dans l’onglet <b>Accueil</b> de Word. Le panneau s’ouvre à droite du document :</p>
+  <div class="grid">
+    <div class="card"><h3>Modifier ce document en PDF</h3><p>Word transforme le document en PDF, qui s’ouvre dans l’éditeur complet de PDF Studio, sans quitter Word. <span class="btn o">Enregistrer</span> renvoie le PDF au panneau.</p></div>
+    <div class="card"><h3>Ouvrir un PDF</h3><p>Ouvre PDF Studio dans Word avec toutes ses fonctions, y compris le recueil : le DOCX créé peut être inséré au curseur ou dans un nouveau document.</p></div>
+    <div class="card"><h3>Mettre un PDF dans Word</h3><p>Insère les pages choisies (ex. 1-3, 5) en <b>texte modifiable</b> — titres et paragraphes reconstitués, en-têtes ignorés, OCR des pages scannées — ou en <b>images</b>.</p></div>
+    <div class="card"><h3>Lire le texte d’une image</h3><p>Sélectionnez une image du document, puis <span class="btn">Lire l’image sélectionnée</span> : le texte reconnu s’insère sous l’image ou la remplace.</p></div>
+  </div>
+
+  <p class="kicker" style="margin-top:7mm">10 · Raccourcis</p>
+  <table class="keys">
+    <tr><th>Raccourci (Mac : ⌘ au lieu de Ctrl)</th><th>Action</th></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Enregistrer le PDF</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Annuler · Rétablir</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd> · <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>S</kbd></td><td>Gras / italique / souligné · barré</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Entrée</kbd> · <kbd>Échap</kbd></td><td>Appliquer · annuler une modification de texte</td></tr>
+    <tr><td><kbd>Suppr</kbd></td><td>Supprimer l’élément sélectionné</td></tr>
+    <tr><td><kbd>Page ↑</kbd> <kbd>Page ↓</kbd> <kbd>Début</kbd> <kbd>Fin</kbd></td><td>Naviguer entre les pages</td></tr>
+  </table>
+
+  <div class="about">
+    <strong>À propos</strong>
+    <p><b style="color:#fff">PDF Studio</b> et son extension Word ont été conçus et développés par <b style="color:#ff794d">Decassan Nikaise</b>.</p>
+    <p style="margin:0">Éditeur PDF local de précision · vos documents restent sur votre appareil.</p>
+  </div>
+  <div class="foot"><span>PDF Studio · Guide de démarrage</span><span>Conçu par <b>Decassan Nikaise</b> · 10</span></div>
+</section>
+
+</body>
+</html>
