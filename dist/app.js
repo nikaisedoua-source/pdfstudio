@@ -1,5 +1,5 @@
 import { Engine, FAMILIES } from "./engine.js";
-import { recognize } from "./ocr.js";
+import { recognize, recognizeLines } from "./ocr.js";
 
 const $ = (s) => document.querySelector(s);
 const engine = new Engine(async (f) => new Uint8Array(await (await fetch("fonts/" + f)).arrayBuffer()));
@@ -14,7 +14,7 @@ const MAX_HISTORY_BYTES = 256 * 1024 * 1024;
 
 const S = {
   page: 0, count: 0, zoom: 1, tool: "select", name: "document", ocrLang: "fra",
-  size: null, model: null, sel: null, ed: null,
+  size: null, model: null, sel: null, ed: null, ocrLines: [], ocrPage: -1,
   undo: [], redo: [], stateId: 0, savedStateId: 0, stateSeq: 0, busy: false, docToken: 0,
   info: null, metadata: null, widgets: [], pageMeta: null, exportMode: "fidelity",
   openSections: new Set(["meta", "pages", "export"]),
@@ -205,6 +205,33 @@ async function openBytes(bytes, name) {
     setBusy(false);
   }
 }
+
+async function openBlankDocument() {
+  if (S.busy) return;
+  if (hasUnsavedChanges() && !confirm("Les modifications non enregistrées seront perdues. Continuer ?")) return;
+  setBusy(true, "Création du document vierge…");
+  try {
+    const count = engine.createBlank(595, 842);
+    S.count = count; S.docToken++;
+    S.name = "Nouveau-document"; S.page = 0; S.undo = []; S.redo = []; S.sel = null; S.ed = null;
+    S.stateId = ++S.stateSeq; S.savedStateId = S.stateId;
+    S.info = null; S.metadata = null; S.widgets = []; S.pageMeta = null;
+    $("#empty").style.display = "none"; $("#pagewrap").style.display = "block";
+    $("#docName").textContent = `${S.name}.pdf`;
+    $("#docMeta").textContent = "1 page · nouveau document A4";
+    const size = engine.pageSize(0);
+    S.zoom = Math.min(1.6, Math.max(0.3, safeRenderScale(size, ($("#stage").clientWidth - 40) / size.w)));
+    await renderThumbnails();
+    await refresh();
+    $("#toolStatus").textContent = "Document vierge prêt à être édité";
+    toast("Document vierge créé. Utilisez les outils pour ajouter du texte ou des images.");
+  } catch (e) {
+    console.error("Blank doc creation failed", e);
+    toast("Impossible de créer le document : " + (e.message || e));
+  } finally {
+    setBusy(false);
+  }
+}
 async function handlePdfFile(f) {
   if (!f || S.busy) return;
   if (f.size > MAX_PDF_BYTES) return toast("PDF trop volumineux (limite de cette version : 200 Mio).");
@@ -262,6 +289,7 @@ async function commit(fn) {
     if (S.undo.length > 12) S.undo.shift();
     S.stateId = ++S.stateSeq;
     S.redo = [];
+    S.ocrLines = []; S.ocrPage = -1;
     if (trimHistory()) toast("Pour préserver la mémoire, les étapes les plus anciennes de l’historique ont été supprimées.");
     committed = true;
     return true;
@@ -293,7 +321,7 @@ async function swap(from, to) {
     to.push(current);
     trimHistory();
     S.count = engine.open(target.bytes); S.stateId = target.stateId;
-    S.sel = null; S.ed = null; S.page = Math.min(S.page, S.count - 1);
+    S.sel = null; S.ed = null; S.ocrLines = []; S.ocrPage = -1; S.page = Math.min(S.page, S.count - 1);
     await refresh(); await renderThumbnails();
   } catch (e) {
     if (to.at(-1) === current) to.pop();
@@ -349,6 +377,14 @@ function box(el, [x0, y0, x1, y1], pad = 0) {
 
 function drawOverlay() {
   ov.innerHTML = "";
+  if (S.tool === "patch" && S.ocrPage === S.page) {
+    for (const line of S.ocrLines) {
+      const d = document.createElement("button"); d.type = "button"; d.className = "ocr-hit"; d.title = line.text;
+      box(d, line.rect, 2); d.setAttribute("aria-label", `Retoucher : ${line.text}`);
+      d.onclick = (e) => { e.stopPropagation(); applyPatchRect(line.rect); };
+      ov.append(d);
+    }
+  }
   if (S.tool === "select") {
     for (const u of S.model.units) {
       const d = document.createElement("div"); d.className = "hit"; box(d, u.bbox, 2);
@@ -358,7 +394,23 @@ function drawOverlay() {
     for (const im of S.model.images) {
       if (S.sel && S.sel.id === im.id) continue;
       const d = document.createElement("div"); d.className = "hit img"; box(d, im.bbox);
-      d.onclick = (e) => { e.stopPropagation(); S.sel = im; drawOverlay(); renderPanel(); };
+      d.onpointerdown = (e) => {
+        e.stopPropagation(); e.preventDefault();
+        const x0 = e.clientX, y0 = e.clientY, orig = [...im.bbox];
+        let rect = orig.slice(), moved = false;
+        S.sel = im; renderPanel();
+        const move = (m) => {
+          const dx = (m.clientX - x0) / S.zoom, dy = (m.clientY - y0) / S.zoom;
+          if (!moved && Math.hypot(dx, dy) < 3) return;
+          moved = true; rect = [orig[0] + dx, orig[1] + dy, orig[2] + dx, orig[3] + dy]; box(d, rect);
+        };
+        const up = async () => {
+          removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+          if (moved) { S.sel = { ...im, bbox: rect.slice() }; await commit(() => engine.moveImage(S.page, im, S.model.images, rect)); }
+          else { drawOverlay(); renderPanel(); }
+        };
+        addEventListener("pointermove", move); addEventListener("pointerup", up);
+      };
       ov.prepend(d);
     }
     if (S.sel) drawSelection(S.sel);
@@ -368,6 +420,13 @@ function drawOverlay() {
 // ---------- sélection d'image: déplacer / redimensionner ----------
 function drawSelection(im) {
   const el = document.createElement("div"); el.className = "sel"; box(el, im.bbox); ov.append(el);
+  const actions = document.createElement("div"); actions.className = "image-actions";
+  actions.innerHTML = '<button type="button" data-image-action="replace">Remplacer</button><button type="button" data-image-action="delete">Supprimer</button><button type="button" data-image-action="done" aria-label="Terminer la sélection">Terminer</button>';
+  actions.addEventListener("pointerdown", (e) => e.stopPropagation());
+  actions.querySelector('[data-image-action="replace"]').onclick = () => $("#ir")?.click();
+  actions.querySelector('[data-image-action="delete"]').onclick = () => $("#id")?.click();
+  actions.querySelector('[data-image-action="done"]').onclick = () => $("#ix")?.click();
+  el.append(actions);
   let rect = [...im.bbox];
   const place = () => box(el, rect);
   const start = (e, mode) => {
@@ -391,14 +450,15 @@ function drawSelection(im) {
     };
     const up = async () => {
       removeEventListener("pointermove", mv); removeEventListener("pointerup", up);
-      if (!close4(rect, orig)) await commit(() => engine.moveImage(S.page, im, S.model.images, rect));
+      if (!close4(rect, orig)) { S.sel = { ...im, bbox: rect.slice() }; await commit(() => engine.moveImage(S.page, im, S.model.images, rect)); }
     };
     addEventListener("pointermove", mv); addEventListener("pointerup", up);
   };
   el.onpointerdown = (e) => start(e, "move");
   for (const [mode, [fx, fy]] of Object.entries({ nw: [0, 0], n: [.5, 0], ne: [1, 0], e: [1, .5], se: [1, 1], s: [.5, 1], sw: [0, 1], w: [0, .5] })) {
     const h = document.createElement("i");
-    Object.assign(h.style, { left: `calc(${fx * 100}% - 7px)`, top: `calc(${fy * 100}% - 7px)`, cursor: mode + "-resize" });
+    h.title = mode.length === 2 ? "Redimensionner en conservant les proportions (Alt pour libérer)" : "Redimensionner";
+    Object.assign(h.style, { left: `calc(${fx * 100}% - 10px)`, top: `calc(${fy * 100}% - 10px)`, cursor: mode + "-resize" });
     h.onpointerdown = (e) => start(e, mode); el.append(h);
   }
 }
@@ -451,11 +511,13 @@ async function ocrInto(rect, token) {
   try {
     const canvas = renderRect(rect, 300);
     const { text, confidence } = await recognize(canvas, S.ocrLang);
-    if (S.ed !== token || !S.ed || S.ed.ta !== token.ta) return; // éditeur fermé/changé
-    if (token.ta.value.trim() !== "") return; // l'utilisateur a déjà saisi du texte : on respecte
+    if (S.ed !== token || !S.ed || S.ed.ta !== token.ta) return;
+    const currentText = getEditorText();
+    if (currentText.trim() !== "") return;
     if (text && text.trim()) {
-      token.ta.value = text;
+      setEditorText(text);
       autosize();
+      updateCharCount();
       if (confidence && confidence < 55) toast(`Texte reconnu (confiance ${Math.round(confidence)} %). Vérifiez puis appliquez.`);
       else toast("Texte reconnu. Vérifiez puis appliquez.");
     } else {
@@ -507,7 +569,7 @@ function placeTextFrame() {
   const ed = S.ed;
   if (!ed || !ed.frame) return;
   const r = edRect(), z = S.zoom;
-  const thPt = ed.ta ? ed.ta.offsetHeight / z : 0;
+  const thPt = ed.ta ? (ed.ta.offsetHeight || ed.ta.scrollHeight || 0) / z : 0;
   const bottom = Math.max(r[3], r[1] + thPt);
   box(ed.frame, [r[0], r[1], r[2], bottom], 2);
 }
@@ -569,16 +631,195 @@ function openEditor(unit, bg = null) {
   closeEditor();
   const st = { ...unit.style, align: unit.align };
   st.fontKey = unit.isNew ? (unit.style.fontKey || null) : (unit.style.fontKey || unit.style.origFont || null);
+  const baseSize = unit.style.size || 12;
+  const basePitch = unit.pitch || baseSize * 1.2;
+  st.underline = false; st.strike = false;
+  st.leading = Math.max(0.8, Math.min(3, basePitch / baseSize));
   const startRect = (bg ? bg.rect : unit.bbox).slice();
   S.ed = { unit, st, bg, origRect: startRect };
-  const ta = document.createElement("textarea"); ta.id = "ed"; ta.value = unit.paras.join("\n");
+
+  // --- contentEditable rich editor ---
+  const ta = document.createElement("div");
+  ta.id = "ed"; ta.className = "ce-editor";
+  ta.contentEditable = "true"; ta.spellcheck = true;
+  ta.setAttribute("data-placeholder", "Saisissez votre texte…");
+  ta.setAttribute("role", "textbox"); ta.setAttribute("aria-multiline", "true");
+  ta.textContent = unit.paras.join("\n");
   S.ed.ta = ta; ov.append(ta);
-  styleEditor(); mountTextFrame(); renderPanel(); ta.focus();
-  ta.oninput = autosize;
+  styleEditor(); mountTextFrame(); mountTextToolbar(); renderPanel();
+  ta.focus();
+  // place cursor at end
+  const range = document.createRange(); const sel = window.getSelection();
+  range.selectNodeContents(ta); range.collapse(false); sel.removeAllRanges(); sel.addRange(range);
+
+  ta.oninput = () => { autosize(); updateCharCount(); };
   ta.onkeydown = (e) => {
-    if (e.key === "Escape") { closeEditor(); renderPanel(); }
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyEditor(); }
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === "Escape") { closeEditor(); renderPanel(); return; }
+    if (e.key === "Enter" && mod) { e.preventDefault(); applyEditor(); return; }
+    // Rich text shortcuts
+    if (mod && !e.shiftKey) {
+      const k = e.key.toLowerCase();
+      if (k === "b") { e.preventDefault(); toggleFlag("bold", true); return; }
+      if (k === "i") { e.preventDefault(); toggleFlag("italic", true); return; }
+      if (k === "u") { e.preventDefault(); toggleFlag("underline", false); return; }
+    }
+    if (mod && e.shiftKey) {
+      const k = e.key.toLowerCase();
+      if (k === "x" || k === "s") { e.preventDefault(); toggleFlag("strike", false); return; }
+    }
+    // Tab key: insert tab spaces
+    if (e.key === "Tab") {
+      e.preventDefault();
+      document.execCommand("insertText", false, "    ");
+    }
   };
+  // paste as plain text
+  ta.addEventListener("paste", (e) => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData("text/plain");
+    document.execCommand("insertText", false, text);
+  });
+  updateCharCount();
+}
+
+// ---------- barre de formatage flottante (façon Photoshop) ----------
+function fontValue(st) { return st.fontKey ? "doc:" + st.fontKey : "fam:" + st.family; }
+
+function applyFont(value) {
+  const ed = S.ed; if (!ed) return;
+  const docFonts = S.model?.fonts || [];
+  if (value.startsWith("doc:")) {
+    const name = value.slice(4), f = docFonts.find((x) => x.name === name);
+    ed.st.fontKey = name;
+    if (f) { ed.st.bold = f.bold; ed.st.italic = f.italic; ed.st.family = f.family; }
+  } else if (value.startsWith("fam:")) { ed.st.fontKey = null; ed.st.family = value.slice(4); }
+  styleEditor(); syncTextUI(); renderPanel();
+}
+
+function stylePatch(patch, rerender = false) {
+  const ed = S.ed; if (!ed) return;
+  Object.assign(ed.st, patch);
+  styleEditor(); syncTextUI();
+  if (rerender) renderPanel();
+}
+
+function toggleFlag(key, fontReset) {
+  const ed = S.ed; if (!ed) return;
+  ed.st[key] = !ed.st[key];
+  if (fontReset && ed.st[key]) ed.st.fontKey = null;
+  stylePatch({}, true);
+}
+
+function mountTextToolbar() {
+  clearTextToolbar();
+  const ed = S.ed; if (!ed) return;
+  const docFonts = S.model?.fonts || [];
+  const group = docFonts.length ? docFonts.map((f) => `<option value="doc:${esc(f.name)}">${esc(f.label)}</option>`).join("") : "";
+  const fams = Object.entries(FAMILIES).map(([k, v]) => `<option value="fam:${k}">${v.label}</option>`).join("");
+  const bar = document.createElement("div");
+  bar.className = "fmt-bar";
+  bar.innerHTML = `
+    <div class="fb-group">
+      <select class="fb-font" title="Police">${group ? `<optgroup label="Document">${group}</optgroup>` : ""}<optgroup label="Substitution">${fams}</optgroup></select>
+      <input class="fb-size" type="number" min="3" max="200" step="0.5" title="Taille (pt)">
+    </div>
+    <div class="fb-sep"></div>
+    <div class="fb-group">
+      <button data-st="bold" title="Gras (Ctrl+B)"><b>G</b></button>
+      <button data-st="italic" title="Italique (Ctrl+I)"><i>I</i></button>
+      <button data-st="underline" title="Souligné (Ctrl+U)"><u>U</u></button>
+      <button data-st="strike" title="Barré (Ctrl+Maj+S)"><s>S</s></button>
+    </div>
+    <div class="fb-sep"></div>
+    <div class="fb-group">
+      <input class="fb-color" type="color" title="Couleur du texte">
+    </div>
+    <div class="fb-sep"></div>
+    <div class="fb-group">
+      <button data-al="left" title="Aligner à gauche">⟸</button>
+      <button data-al="center" title="Centrer">↔</button>
+      <button data-al="right" title="Aligner à droite">⟹</button>
+      <button data-al="justify" title="Justifier">☰</button>
+    </div>
+    <div class="fb-sep"></div>
+    <div class="fb-group">
+      <input class="fb-lead" type="number" min="0.8" max="3" step="0.05" title="Interligne (×)">
+    </div>
+    <span class="fb-char-count" title="Nombre de caractères">0</span>`;
+  ov.append(bar);
+  ed.bar = bar;
+  bar.querySelector(".fb-font").onchange = (e) => applyFont(e.target.value);
+  const sz = bar.querySelector(".fb-size");
+  sz.oninput = (e) => stylePatch({ size: Math.max(3, Math.min(200, +e.target.value || S.ed.st.size)) });
+  const ld = bar.querySelector(".fb-lead");
+  ld.oninput = (e) => stylePatch({ leading: Math.max(0.8, Math.min(3, +e.target.value || S.ed.st.leading)) });
+  bar.querySelectorAll("[data-st]").forEach((b) => b.onclick = () => toggleFlag(b.dataset.st, b.dataset.st === "bold" || b.dataset.st === "italic"));
+  bar.querySelector(".fb-color").oninput = (e) => stylePatch({ color: unhex(e.target.value) });
+  bar.querySelectorAll("[data-al]").forEach((b) => b.onclick = () => stylePatch({ align: b.dataset.al }));
+  syncTextUI();
+  placeTextToolbar();
+  updateCharCount();
+}
+
+function clearTextToolbar() { if (S.ed && S.ed.bar) { S.ed.bar.remove(); S.ed.bar = null; } }
+
+function placeTextToolbar() {
+  const ed = S.ed; if (!ed || !ed.bar) return;
+  const r = edRect(), z = S.zoom;
+  const cx = (r[0] + r[2]) / 2 * z, top = r[1] * z;
+  const taH = ed.ta ? ed.ta.offsetHeight : 0;
+  const barH = ed.bar.offsetHeight || 36;
+  let y = top - barH - 34; // au-dessus de la poignée ✥
+  if (y < 2) y = top + Math.max(r[3] * z, taH) + 12; // sinon sous le texte
+  ed.bar.style.left = cx + "px";
+  ed.bar.style.top = y + "px";
+}
+
+function syncTextUI() {
+  const ed = S.ed; if (!ed) return;
+  const st = ed.st;
+  const fv = fontValue(st);
+  if (ed.bar) {
+    const fs = ed.bar.querySelector(".fb-font"); if (fs && fs.value !== fv) fs.value = fv;
+    const sz = ed.bar.querySelector(".fb-size"); if (sz && document.activeElement !== sz) sz.value = +st.size.toFixed(1);
+    const ld = ed.bar.querySelector(".fb-lead"); if (ld && document.activeElement !== ld) ld.value = +st.leading.toFixed(2);
+    const col = ed.bar.querySelector(".fb-color"); if (col) col.value = hex(st.color);
+    ed.bar.querySelectorAll("[data-st]").forEach((b) => b.classList.toggle("on", !!st[b.dataset.st]));
+    ed.bar.querySelectorAll("[data-al]").forEach((b) => b.classList.toggle("on", st.align === b.dataset.al));
+  }
+  const pf = $("#pf"); if (pf && pf.value !== fv) pf.value = fv;
+  const ps = $("#ps"); if (ps && document.activeElement !== ps) ps.value = +st.size.toFixed(1);
+  const pc = $("#pc"); if (pc) pc.value = hex(st.color);
+  const pl = $("#pl"); if (pl && document.activeElement !== pl) pl.value = +st.leading.toFixed(2);
+  [["#pB", "bold"], ["#pI", "italic"], ["#pU", "underline"], ["#pS", "strike"]].forEach(([sel, key]) => { const el = $(sel); if (el) el.classList.toggle("on", !!st[key]); });
+  panel.querySelectorAll("[data-al]").forEach((b) => b.classList.toggle("on", st.align === b.dataset.al));
+}
+
+function updateCharCount() {
+  const ed = S.ed; if (!ed || !ed.bar) return;
+  const counter = ed.bar.querySelector(".fb-char-count");
+  if (!counter) return;
+  const text = getEditorText();
+  counter.textContent = text.length.toString();
+  counter.title = `${text.length} caractère${text.length !== 1 ? "s" : ""}`;
+}
+
+/** Extracts plain text from the contentEditable or textarea */
+function getEditorText() {
+  const ta = S.ed?.ta;
+  if (!ta) return "";
+  if (ta.tagName === "TEXTAREA") return ta.value;
+  // contentEditable: extract text, preserving line breaks
+  return ta.innerText || ta.textContent || "";
+}
+
+/** Sets text content into the editor element */
+function setEditorText(text) {
+  const ta = S.ed?.ta;
+  if (!ta) return;
+  if (ta.tagName === "TEXTAREA") { ta.value = text; }
+  else { ta.textContent = text; }
 }
 
 function fontCss(st) {
@@ -596,27 +837,41 @@ function styleEditor() {
     left: b[0] * z - 3 + "px", top: b[1] * z - 3 + "px", width: wPt * z + 6 + "px",
     minHeight: (b[3] - b[1]) * z + 6 + "px",
     fontFamily: fontCss(st), fontSize: st.size * z + "px",
-    lineHeight: (unit.pitch * (st.size / unit.style.size)) * z + "px",
+    lineHeight: (st.size * st.leading) * z + "px",
     fontWeight: st.bold ? 700 : 400, fontStyle: st.italic ? "italic" : "normal",
-    color: hex(st.color), textAlign: st.align === "left" && unit.justify ? "justify" : st.align,
+    textDecoration: `${st.underline ? "underline " : ""}${st.strike ? "line-through" : ""}`.trim() || "none",
+    color: hex(st.color), textAlign: st.align === "justify" ? "justify" : (st.align === "left" && unit.justify ? "justify" : st.align),
     background: hex(bgc),
   });
   autosize();
   placeTextFrame();
+  placeTextToolbar();
 }
-function autosize() { const ta = S.ed.ta; ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
-function closeEditor() { if (S.ed) { S.ed.ta.remove(); clearTextFrame(); S.ed = null; } }
+function autosize() {
+  const ta = S.ed.ta;
+  if (ta.tagName === "TEXTAREA") { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
+  else { ta.style.height = "auto"; ta.style.height = Math.max(ta.scrollHeight, 20) + 2 + "px"; }
+}
+function closeEditor() {
+  if (S.ed) {
+    S.ed.ta.remove();
+    clearTextToolbar(); clearTextFrame();
+    S.ed = null;
+  }
+}
 
 async function applyEditor() {
   const ed = S.ed;
   const { unit, st, bg } = ed;
-  const text = ed.ta.value, page = S.page;
+  const text = getEditorText(), page = S.page;
   const rect = edRect();
   const origRect = ed.origRect;
   const opts = {
-    text, family: st.family, size: st.size, color: st.color, bold: st.bold, italic: st.italic, align: st.align,
-    pitch: unit.pitch * (st.size / unit.style.size),
+    text, family: st.family, size: st.size, color: st.color, bold: st.bold, italic: st.italic, align: st.align === "justify" ? "left" : st.align,
+    underline: !!st.underline, strike: !!st.strike,
+    pitch: st.size * st.leading,
     fontKey: st.fontKey || null,
+    justify: st.align === "justify",
   };
   closeEditor();
   let result = null;
@@ -735,9 +990,10 @@ function panelDoc() {
   };
   const noText = S.model && !S.model.units.length && S.model.images.length
     ? `<div class="warn">Cette page ne contient pas de texte sélectionnable (image ou scan). Utilisez « Retoucher une image » pour modifier un texte à l’intérieur.</div>` : "";
+  const ocrTools = S.tool === "patch" ? `<div class="ocr-tools"><p>Détectez les textes intégrés aux images sur cette page, puis cliquez sur une zone encadrée pour la modifier. Répétez sur chaque page du document.</p><label for="ocrPageLang">Langue du texte</label><select id="ocrPageLang"><option value="fra" ${S.ocrLang === "fra" ? "selected" : ""}>Français</option><option value="eng" ${S.ocrLang === "eng" ? "selected" : ""}>Anglais</option><option value="rus" ${S.ocrLang === "rus" ? "selected" : ""}>Russe</option></select><button class="wide primary" id="scanPageText">Détecter le texte de cette page</button>${S.ocrPage === S.page ? `<p>${S.ocrLines.length} zone${S.ocrLines.length === 1 ? "" : "s"} détectée${S.ocrLines.length === 1 ? "" : "s"}. Cliquez sur un encadré pour la retoucher.</p>` : ""}</div>` : "";
 
   panel.innerHTML = `<h2>Document</h2>
-    <p>${S.count ? tips[S.tool] : ""}</p>${noText}
+    <p>${S.count ? tips[S.tool] : ""}</p>${noText}${ocrTools}
     ${enter("meta", "Métadonnées", metaBody)}
     ${enter("pages", "Pages et formulaire", pageBody + formsBody)}
     ${enter("integrity", encrypted ? "Intégrité et chiffrement" : "Intégrité du document", invBody)}
@@ -747,6 +1003,10 @@ function panelDoc() {
     if (d.open) S.openSections.add(d.dataset.k); else S.openSections.delete(d.dataset.k);
   }));
   panel.querySelectorAll('[name="expmode"]').forEach((r) => r.onchange = () => { S.exportMode = r.value; panelDoc(); });
+  if (S.tool === "patch" && $("#scanPageText")) {
+    $("#ocrPageLang").onchange = (e) => { S.ocrLang = e.target.value; };
+    $("#scanPageText").onclick = scanPageText;
+  }
 
   $("#mt-save").onclick = async () => {
     const values = {
@@ -805,6 +1065,28 @@ function panelDoc() {
   };
 }
 
+async function scanPageText() {
+  if (!S.count || S.busy) return;
+  const page = S.page;
+  setBusy(true, `Reconnaissance du texte de la page ${page + 1}…`);
+  try {
+    const rendered = engine.render(page, safeRenderScale(S.size, 4));
+    const canvas = document.createElement("canvas"); canvas.width = rendered.width; canvas.height = rendered.height;
+    canvas.getContext("2d").putImageData(new ImageData(rendered.pixels, rendered.width, rendered.height), 0, 0);
+    const { lines } = await recognizeLines(canvas, S.ocrLang);
+    if (S.page !== page) return;
+    S.ocrLines = lines.map((line) => ({ ...line, rect: [
+      line.bbox[0] / rendered.width * S.size.w, line.bbox[1] / rendered.height * S.size.h,
+      line.bbox[2] / rendered.width * S.size.w, line.bbox[3] / rendered.height * S.size.h,
+    ] }));
+    S.ocrPage = page;
+    drawOverlay(); renderPanel();
+    toast(S.ocrLines.length ? `${S.ocrLines.length} zone${S.ocrLines.length === 1 ? "" : "s"} détectée${S.ocrLines.length === 1 ? "" : "s"}. Cliquez sur un encadré pour la retoucher.` : "Aucun texte détecté sur cette page.");
+  } catch (e) {
+    console.error("Échec OCR page :", e); toast("La détection a échoué. Vous pouvez toujours tracer une zone manuellement.");
+  } finally { setBusy(false); }
+}
+
 function panelText() {
   const { unit, st, bg } = S.ed;
   const docFonts = S.model?.fonts || [];
@@ -819,30 +1101,22 @@ function panelText() {
   ${unit.style.origFont ? `<div class="note">Police d'origine : ${esc(unit.style.origFont.replace(/^[A-Z]{6}\+/, ""))}${usingOriginal ? " — réutilisée à l’identique." : " — remplacée par une police de substitution."}</div>` : ""}
   <div class="row"><div><label>Taille (pt)</label><input id="ps" type="number" min="3" max="200" step="0.5" value="${+st.size.toFixed(1)}"></div>
   <div><label>Couleur</label><input id="pc" type="color" value="${hex(st.color)}"></div></div>
+  <div class="row" style="margin-top:8px"><div><label>Interligne (×)</label><input id="pl" type="number" min="0.8" max="3" step="0.05" value="${+st.leading.toFixed(2)}"></div></div>
   ${bg ? `<label>Couleur du fond (masque)</label><input id="pb" type="color" value="${hex(bg.color)}">
   <div class="row" style="margin-top:10px"><div><label>Langue de reconnaissance</label><select id="poml"><option value="fra" ${S.ocrLang === "fra" ? "selected" : ""}>Français</option><option value="eng" ${S.ocrLang === "eng" ? "selected" : ""}>Anglais</option><option value="rus" ${S.ocrLang === "rus" ? "selected" : ""}>Russe</option></select></div>
   <div style="display:flex;align-items:flex-end"><button class="wide" id="pomr" title="Relancer la reconnaissance optique de la zone">↻ Reconnaître (OCR)</button></div></div>` : ""}
   <div class="row" style="margin-top:10px"><button id="pB" class="${st.bold ? "on" : ""}" title="Gras (substitution)"><b>G</b></button><button id="pI" class="${st.italic ? "on" : ""}" title="Italique (substitution)"><i>I</i></button>
-  <button data-al="left" class="${st.align === "left" ? "on" : ""}">⟸</button><button data-al="center" class="${st.align === "center" ? "on" : ""}">↔</button><button data-al="right" class="${st.align === "right" ? "on" : ""}">⟹</button></div>
-  <div class="stack"><button class="primary" id="pa">Appliquer (Ctrl+Entrée)</button><button id="px">Annuler (Échap)</button>
+  <button id="pU" class="${st.underline ? "on" : ""}" title="Souligné"><u>U</u></button><button id="pS" class="${st.strike ? "on" : ""}" title="Barré"><s>S</s></button>
+  <button data-al="left" class="${st.align === "left" ? "on" : ""}">⟸</button><button data-al="center" class="${st.align === "center" ? "on" : ""}">↔</button><button data-al="right" class="${st.align === "right" ? "on" : ""}">⟹</button><button data-al="justify" class="${st.align === "justify" ? "on" : ""}" title="Justifier">☰</button></div>
+  <div class="stack"><button id="openBigText">Ouvrir l’éditeur grand format</button><button class="primary" id="pa">Appliquer (Ctrl+Entrée)</button><button id="px">Annuler (Échap)</button>
   ${!unit.isNew && !bg ? `<button class="danger" id="pd">Supprimer ce texte</button>` : ""}</div>
   <div class="note">Les retours à la ligne sont recalculés automatiquement ; une ligne vide sépare deux paragraphes.</div>`;
 
-  $("#pf").onchange = (e) => {
-    const value = e.target.value;
-    if (value.startsWith("doc:")) {
-      const name = value.slice(4), f = docFonts.find((x) => x.name === name);
-      st.fontKey = name;
-      if (f) { st.bold = f.bold; st.italic = f.italic; st.family = f.family; }
-    } else if (value.startsWith("fam:")) {
-      st.fontKey = null;
-      st.family = value.slice(4);
-    }
-    panelText(); styleEditor();
-  };
-  $("#ps").oninput = (e) => { st.size = Math.max(3, Math.min(200, +e.target.value || st.size)); e.target.value = st.size; styleEditor(); };
-  $("#pc").oninput = (e) => { st.color = unhex(e.target.value); styleEditor(); };
-  if (bg) $("#pb").oninput = (e) => { bg.color = unhex(e.target.value); styleEditor(); };
+  $("#pf").onchange = (e) => applyFont(e.target.value);
+  $("#ps").oninput = (e) => stylePatch({ size: Math.max(3, Math.min(200, +e.target.value || S.ed.st.size)) });
+  $("#pc").oninput = (e) => stylePatch({ color: unhex(e.target.value) });
+  $("#pl").oninput = (e) => stylePatch({ leading: Math.max(0.8, Math.min(3, +e.target.value || S.ed.st.leading)) });
+  if (bg) $("#pb").oninput = (e) => { bg.color = unhex(e.target.value); styleEditor(); syncTextUI(); };
   if (bg) {
     $("#poml").onchange = (e) => { S.ocrLang = e.target.value; };
     $("#pomr").onclick = () => {
@@ -851,18 +1125,94 @@ function panelText() {
       ocrInto(bg.rect, token);
     };
   }
-  $("#pB").onclick = () => { st.bold = !st.bold; st.fontKey = null; panelText(); styleEditor(); };
-  $("#pI").onclick = () => { st.italic = !st.italic; st.fontKey = null; panelText(); styleEditor(); };
-  panel.querySelectorAll("[data-al]").forEach((b) => b.onclick = () => { st.align = b.dataset.al; panelText(); styleEditor(); });
+  $("#openBigText").onclick = openFullComposer;
+  $("#pB").onclick = () => toggleFlag("bold", true);
+  $("#pI").onclick = () => toggleFlag("italic", true);
+  $("#pU").onclick = () => toggleFlag("underline", false);
+  $("#pS").onclick = () => toggleFlag("strike", false);
+  panel.querySelectorAll("[data-al]").forEach((b) => b.onclick = () => stylePatch({ align: b.dataset.al }));
   $("#pa").onclick = applyEditor;
   $("#px").onclick = () => { closeEditor(); renderPanel(); };
-  if ($("#pd")) $("#pd").onclick = () => { S.ed.ta.value = ""; applyEditor(); };
+  if ($("#pd")) $("#pd").onclick = () => { setEditorText(""); applyEditor(); };
+  syncTextUI();
+}
+
+function openFullComposer() {
+  const dlg = $("#fullTextDlg"), sheet = $("#ftContent");
+  const linked = Boolean(S.ed);
+  const st = linked ? { ...S.ed.st } : { family: "sans", size: 14, color: [0.09, 0.13, 0.18], bold: false, italic: false, underline: false, strike: false, align: "left", leading: 1.2 };
+  const text = linked ? getEditorText() : "";
+  const setColor = (hexColor) => unhex(hexColor);
+  const selectedLineTransform = (fn) => {
+    const value = sheet.innerText || "";
+    sheet.textContent = fn(value);
+  };
+  const updateStats = () => {
+    const value = sheet.innerText || "", words = value.trim() ? value.trim().split(/\s+/).length : 0;
+    $("#ftStats").textContent = `${words} mot${words === 1 ? "" : "s"} · ${value.length} caractère${value.length === 1 ? "" : "s"} · ${Math.max(1, value.split("\n").length)} ligne${value.split("\n").length === 1 ? "" : "s"}`;
+  };
+  const paint = () => {
+    Object.assign(sheet.style, { fontFamily: fontCss(st), fontSize: `${st.size}px`, fontWeight: st.bold ? "700" : "400", fontStyle: st.italic ? "italic" : "normal", textDecoration: `${st.underline ? "underline " : ""}${st.strike ? "line-through" : ""}`.trim() || "none", color: hex(st.color), textAlign: st.align, lineHeight: String(st.leading) });
+    $("#ftFont").value = `fam:${st.family}`; $("#ftSize").value = st.size; $("#ftColor").value = hex(st.color); $("#ftLeading").value = String(st.leading);
+    $("#ftBold").classList.toggle("on", st.bold); $("#ftItalic").classList.toggle("on", st.italic); $("#ftUnderline").classList.toggle("on", st.underline); $("#ftStrike").classList.toggle("on", st.strike);
+    document.querySelectorAll("[data-ftal]").forEach((b) => b.classList.toggle("on", b.dataset.ftal === st.align));
+  };
+  sheet.textContent = text; paint(); updateStats();
+  sheet.oninput = updateStats;
+  $("#ftStylePreset").value = "p";
+  $("#ftStylePreset").onchange = (e) => {
+    const presets = { p: [12, false, false], h1: [24, true, false], h2: [18, true, false], h3: [14, true, false], quote: [12, false, true], lead: [14, false, false] };
+    [st.size, st.bold, st.italic] = presets[e.target.value]; paint();
+  };
+  $("#ftFont").onchange = (e) => { st.fontKey = null; st.family = e.target.value.slice(4); paint(); };
+  $("#ftSize").oninput = (e) => { st.size = Math.max(6, Math.min(144, Number(e.target.value) || 12)); paint(); };
+  $("#ftLeading").onchange = (e) => { st.leading = Number(e.target.value) || 1.2; paint(); };
+  $("#ftColor").oninput = (e) => { st.color = setColor(e.target.value); paint(); };
+  $("#ftBold").onclick = () => { st.bold = !st.bold; if (st.bold) st.fontKey = null; paint(); };
+  $("#ftItalic").onclick = () => { st.italic = !st.italic; if (st.italic) st.fontKey = null; paint(); };
+  $("#ftUnderline").onclick = () => { st.underline = !st.underline; paint(); };
+  $("#ftStrike").onclick = () => { st.strike = !st.strike; paint(); };
+  document.querySelectorAll(".ft-color-swatch").forEach((b) => b.onclick = () => { st.color = setColor(b.dataset.c); paint(); });
+  document.querySelectorAll("[data-ftal]").forEach((b) => b.onclick = () => { st.align = b.dataset.ftal; paint(); });
+  $("#ftBulletList").onclick = () => { selectedLineTransform((v) => v.split("\n").map((line) => line.trim() ? `• ${line.replace(/^(?:•\s*|\d+[.)]\s*)/, "")}` : line).join("\n")); updateStats(); };
+  $("#ftNumList").onclick = () => { selectedLineTransform((v) => v.split("\n").map((line, i) => line.trim() ? `${i + 1}. ${line.replace(/^(?:•\s*|\d+[.)]\s*)/, "")}` : line).join("\n")); updateStats(); };
+  $("#ftCaseUpper").onclick = () => { selectedLineTransform((v) => v.toLocaleUpperCase()); updateStats(); };
+  $("#ftCaseLower").onclick = () => { selectedLineTransform((v) => v.toLocaleLowerCase()); updateStats(); };
+  $("#ftInsertDate").onclick = () => { sheet.focus(); document.execCommand("insertText", false, new Intl.DateTimeFormat("fr-FR").format(new Date())); updateStats(); };
+  const close = () => { if (dlg.open) dlg.close(); };
+  $("#ftClose").onclick = $("#ftCancel").onclick = close;
+  $("#ftApplyBtn").textContent = linked ? "Appliquer au texte" : "Insérer sur la page";
+  $("#ftApplyBtn").onclick = async () => {
+    const value = sheet.innerText || sheet.textContent || "";
+    if (!value.trim()) return toast("Saisissez du texte avant de l’appliquer.");
+    close();
+    if (!linked) {
+      const unit = newUnit(Math.max(16, S.size.w * 0.12), S.size.h * 0.35);
+      unit.width = S.size.w * 0.76; unit.bbox = [unit.x, unit.y - st.size, unit.x + unit.width, unit.y + st.size * 1.2]; unit.isNew = true;
+      openEditor(unit);
+    }
+    setEditorText(value);
+    Object.assign(S.ed.st, st);
+    styleEditor(); syncTextUI(); autosize(); updateCharCount();
+    await applyEditor();
+  };
+  $("#ftNewPageBtn").onclick = async () => {
+    close();
+    if (await commit(() => { const added = engine.addBlankPage(S.page + 1, Math.max(595, S.size.w), Math.max(842, S.size.h)); S.count = added.count; S.page = added.at; })) {
+      const unit = newUnit(S.size.w * 0.12, S.size.h * 0.32); unit.width = S.size.w * 0.76; unit.bbox = [unit.x, unit.y - st.size, unit.x + unit.width, unit.y + st.size * 1.2];
+      openEditor(unit); setEditorText(sheet.innerText || ""); Object.assign(S.ed.st, st); styleEditor(); syncTextUI();
+    }
+  };
+  if (!dlg.open) dlg.showModal();
+  sheet.focus();
 }
 
 function panelImage() {
   const im = S.sel, w = Math.round(im.bbox[2] - im.bbox[0]), h = Math.round(im.bbox[3] - im.bbox[1]);
   panel.innerHTML = `<h2>Image</h2><p>${w} × ${h} pt</p>
-  <div class="note">Glissez l’image pour la déplacer, tirez les poignées pour la redimensionner (les coins gardent les proportions ; Alt pour les libérer).</div>
+  <div class="note">Glissez directement l’image pour la déplacer. Tirez une poignée pour la redimensionner ; les coins gardent les proportions (Alt les libère). Les boutons de remplacement et de suppression sont aussi près du cadre.</div>
+  <label>Remplacement</label>
+  <select id="irfit"><option value="fill">Remplir la zone (même forme)</option><option value="contain">Ajuster (proportions, tout voir)</option></select>
   <div class="stack"><button class="primary" id="pr">Modifier un texte dans cette image</button><button id="ir">Remplacer l’image…</button><button class="danger" id="id">Supprimer l’image</button><button id="ix">Terminer</button></div>`;
   $("#pr").onclick = () => {
     S.sel = null; S.tool = "patch"; closeEditor(); updateChrome(); drawOverlay(); renderPanel();
@@ -872,9 +1222,14 @@ function panelImage() {
     const f = await pickFile($("#fimg")); if (!f) return;
     try {
       const img = await toUsableImage(f);
-      const [a, b, c, d] = im.bbox, bw = c - a, bh = d - b, k = Math.min(bw / img.w, bh / img.h);
-      const rw = img.w * k, rh = img.h * k, rx = a + (bw - rw) / 2, ry = b + (bh - rh) / 2;
-      await commit(() => engine.replaceImage(S.page, im, S.model.images, img.bytes, [rx, ry, rx + rw, ry + rh]));
+      const [a, b, c, d] = im.bbox, bw = c - a, bh = d - b;
+      let rect = [a, b, c, d]; // par défaut : remplit exactement l'emplacement d'origine (même forme)
+      if ($("#irfit")?.value === "contain") {
+        const k = Math.min(bw / img.w, bh / img.h);
+        const rw = img.w * k, rh = img.h * k, rx = a + (bw - rw) / 2, ry = b + (bh - rh) / 2;
+        rect = [rx, ry, rx + rw, ry + rh];
+      }
+      if (await commit(() => engine.replaceImage(S.page, im, S.model.images, img.bytes, rect))) toast("Image remplacée.");
     } catch (e) { toast("Image non lisible."); }
   };
   $("#id").onclick = () => { S.sel = null; commit(() => engine.deleteImage(S.page, im, S.model.images)); };
@@ -914,10 +1269,14 @@ document.querySelectorAll("#tools button").forEach((b) => b.onclick = async () =
   }
   updateChrome(); drawOverlay(); renderPanel();
 });
+$("#btnOpenFullEditor").onclick = () => {
+  if (!S.count) return toast("Ouvrez un PDF avant de saisir du texte.");
+  openFullComposer();
+};
 
 const ptAt = (e) => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / S.zoom, (e.clientY - r.top) / S.zoom]; };
 ov.addEventListener("pointerdown", (e) => {
-  if (e.target.id === "ed") return; // clics dans l'éditeur en ligne
+  if (e.target.id === "ed" || e.target.closest(".ce-editor")) return; // clics dans l'éditeur en ligne
   if (S.tool === "patch") {
     // Ne démarrer un tracé que sur l'overlay nu (pas sur le cadre, les poignées ou la barre d'actions).
     if (e.target !== ov) return;
@@ -926,7 +1285,7 @@ ov.addEventListener("pointerdown", (e) => {
   }
   if (e.target !== ov && S.tool !== "addtext") return;
   if (S.tool === "select") { if (e.target === ov && (S.sel || S.ed)) { S.sel = null; closeEditor(); drawOverlay(); renderPanel(); } return; }
-  if (e.target.id === "ed") return;
+  if (e.target.id === "ed" || e.target.closest(".ce-editor")) return;
   e.preventDefault();
   const [x, y] = ptAt(e);
   if (S.tool === "addtext") {
@@ -965,7 +1324,7 @@ $("#fit").onclick = () => {
 addEventListener("keydown", (e) => {
   if (S.busy) return;
   const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
-  const typing = Boolean(e.target?.isContentEditable || e.target?.matches(
+  const typing = Boolean(e.target?.isContentEditable || e.target?.closest(".ce-editor") || e.target?.matches(
     "textarea, select, input:not([type]), input[type='text'], input[type='number'], input[type='search'], input[type='email'], input[type='url'], input[type='tel'], input[type='password']",
   ));
   if (mod && key === "s") { e.preventDefault(); if (S.count) $("#save").click(); }

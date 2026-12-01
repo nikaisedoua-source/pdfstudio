@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Studio · Word</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="word.css?v=1.0.2">
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script type="module" src="word.js?v=1.0.3"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="brand-mark">PDF</div><div class="brand-copy"><strong>PDF Studio</strong><span>dans Word</span></div></div>
+  <span class="host" id="host"><span class="dot"></span><span id="hostLabel">Connexion…</span></span>
+</header>
+
+<main>
+  <!-- L'éditeur complet : toutes les fonctions de PDF Studio, sans en retirer aucune -->
+  <section class="studio" aria-labelledby="studioTitle">
+    <svg class="studio-art" viewBox="0 0 260 96" aria-hidden="true">
+      <defs>
+        <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#ff794d"/><stop offset="1" stop-color="#f25d2e"/></linearGradient>
+      </defs>
+      <g class="sheet sheet-word" transform="translate(18 14)">
+        <rect width="62" height="76" rx="5" fill="#fff"/>
+        <rect x="9" y="10" width="30" height="5" rx="2.5" fill="#5d8df7"/>
+        <rect x="9" y="22" width="44" height="3" rx="1.5" fill="#c9d2de"/>
+        <rect x="9" y="30" width="40" height="3" rx="1.5" fill="#c9d2de"/>
+        <rect x="9" y="38" width="44" height="3" rx="1.5" fill="#c9d2de"/>
+        <rect x="9" y="46" width="28" height="3" rx="1.5" fill="#c9d2de"/>
+        <text x="31" y="68" text-anchor="middle" font-family="Carlito, sans-serif" font-weight="700" font-size="10" fill="#5d8df7">WORD</text>
+      </g>
+      <path class="flow" d="M90 52 C 112 30, 148 30, 170 52" fill="none" stroke="url(#g1)" stroke-width="2.5" stroke-dasharray="5 6" stroke-linecap="round"/>
+      <path class="flow back" d="M170 62 C 148 82, 112 82, 90 62" fill="none" stroke="#5d8df7" stroke-width="2" stroke-dasharray="4 6" stroke-linecap="round" opacity=".7"/>
+      <g class="sheet sheet-pdf" transform="translate(180 14)">
+        <rect width="62" height="76" rx="5" fill="#fff"/>
+        <rect x="0" y="0" width="62" height="76" rx="5" fill="none" stroke="#ff794d" stroke-width="1.5"/>
+        <rect x="9" y="10" width="44" height="26" rx="3" fill="#ffe3d8"/>
+        <path d="M14 32 l10 -10 7 7 5 -5 11 8" fill="none" stroke="#ff794d" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="9" y="42" width="44" height="3" rx="1.5" fill="#c9d2de"/>
+        <rect x="9" y="50" width="36" height="3" rx="1.5" fill="#c9d2de"/>
+        <text x="31" y="68" text-anchor="middle" font-family="Carlito, sans-serif" font-weight="700" font-size="10" fill="#f25d2e">PDF</text>
+      </g>
+      <circle class="spark" cx="130" cy="28" r="2.5" fill="#ff794d"/>
+    </svg>
+    <h1 id="studioTitle">L’éditeur complet, sans quitter Word</h1>
+    <p>Texte, images, retouche OCR, pages, formulaires, métadonnées, export et recueil de prédications : tout PDF Studio s’ouvre ici.</p>
+    <div class="studio-actions">
+      <button id="openDoc" class="primary" type="button">Modifier ce document en PDF</button>
+      <button id="openStudio" type="button">Ouvrir un PDF</button>
+    </div>
+  </section>
+
+  <h2 class="group-title">Raccourcis Word</h2>
+
+  <!-- PDF → Word -->
+  <details class="tool" id="toolPdf" open>
+    <summary><span class="tool-icon">⇣</span><span><strong>Mettre un PDF dans Word</strong><small>Texte modifiable ou image des pages</small></span></summary>
+    <div class="tool-body">
+      <label class="drop" id="pdfDrop">
+        <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
+        <span id="pdfName">Choisir un PDF…</span>
+        <small id="pdfMeta">ou le déposer ici</small>
+      </label>
+      <div class="row">
+        <label class="field grow">Pages <input id="pdfPages" type="text" placeholder="toutes · ex. 1-3, 5" autocomplete="off"></label>
+        <label class="field">Langue OCR
+          <select id="ocrLang"><option value="fra">Français</option><option value="eng">English</option><option value="rus">Русский</option></select>
+        </label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Forme">
+        <label><input type="radio" name="pdfMode" value="text" checked><span>Texte</span></label>
+        <label><input type="radio" name="pdfMode" value="image"><span>Images</span></label>
+      </div>
+      <label class="check"><input type="checkbox" id="skipMargins" checked> Ignorer en-têtes et numéros de page</label>
+      <button id="pdfInsert" class="primary wide" type="button" disabled>Insérer dans Word</button>
+    </div>
+  </details>
+
+  <!-- OCR d'une image du document -->
+  <details class="tool" id="toolOcr">
+    <summary><span class="tool-icon">Aa</span><span><strong>Lire le texte d’une image</strong><small>Sélectionne une image dans Word</small></span></summary>
+    <div class="tool-body">
+      <button id="ocrRead" class="wide" type="button">Lire l’image sélectionnée</button>
+      <textarea id="ocrText" rows="6" placeholder="Le texte reconnu apparaîtra ici ; tu peux le corriger avant de l’insérer." hidden></textarea>
+      <div class="row" id="ocrActions" hidden>
+        <button id="ocrBelow" class="primary grow" type="button">Insérer sous l’image</button>
+        <button id="ocrReplace" class="grow" type="button">Remplacer l’image</button>
+      </div>
+    </div>
+  </details>
+
+  <!-- Fichier rendu par PDF Studio (export, recueil) -->
+  <section class="handoff" id="handoff" hidden aria-live="polite">
+    <div class="handoff-head"><span class="file-dot"></span><strong id="handoffName">document.pdf</strong><button id="handoffClose" class="ghost" type="button" aria-label="Fermer">×</button></div>
+    <p id="handoffText">Ce fichier vient de PDF Studio.</p>
+    <div class="row" id="handoffActions"></div>
+  </section>
+
+  <div class="progress" id="progress" hidden><div class="bar"><span id="progressBar"></span></div><span id="progressText">…</span></div>
+  <p class="status" id="status" role="status"></p>
+</main>
+
+<footer><span>PDF Studio · Word</span><span>v1.0.2</span></footer>
+</body>
+</html>

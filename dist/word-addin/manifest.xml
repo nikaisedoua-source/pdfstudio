@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>17a1892c-4a62-4205-aa6b-6537b638ae6f</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>PDF Studio</ProviderName>
+  <DefaultLocale>fr-FR</DefaultLocale>
+  <DisplayName DefaultValue="PDF Studio"/>
+  <Description DefaultValue="L’éditeur PDF complet dans Word : modifier un document en PDF, mettre un PDF dans Word, lire le texte d’une image."/>
+  <IconUrl DefaultValue="https://pdfstudio-ten.vercel.app/word-addin/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://pdfstudio-ten.vercel.app/word-addin/icon-64.png"/>
+  <SupportUrl DefaultValue="https://pdfstudio-ten.vercel.app/"/>
+  <AppDomains>
+    <AppDomain>https://pdfstudio-ten.vercel.app</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document"/>
+  </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.1">
+      <Set Name="WordApi" MinVersion="1.2"/>
+    </Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://pdfstudio-ten.vercel.app/word.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+                    xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <FunctionFile resid="Commands.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="PdfStudioGroup">
+                <Label resid="GroupLabel"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16"/>
+                  <bt:Image size="32" resid="Icon.32"/>
+                  <bt:Image size="80" resid="Icon.80"/>
+                </Icon>
+                <Control xsi:type="Button" id="OpenPdfStudio">
+                  <Label resid="TaskpaneButton.Label"/>
+                  <Supertip>
+                    <Title resid="TaskpaneButton.Label"/>
+                    <Description resid="TaskpaneButton.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>PdfStudioTaskpane</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16" DefaultValue="https://pdfstudio-ten.vercel.app/word-addin/icon-16.png"/>
+        <bt:Image id="Icon.32" DefaultValue="https://pdfstudio-ten.vercel.app/word-addin/icon-32.png"/>
+        <bt:Image id="Icon.80" DefaultValue="https://pdfstudio-ten.vercel.app/word-addin/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Commands.Url" DefaultValue="https://pdfstudio-ten.vercel.app/word-commands.html"/>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://pdfstudio-ten.vercel.app/word.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GroupLabel" DefaultValue="PDF Studio"/>
+        <bt:String id="TaskpaneButton.Label" DefaultValue="PDF Studio"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Ouvrir PDF Studio dans Word : éditeur PDF complet, PDF vers Word et lecture du texte des images."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

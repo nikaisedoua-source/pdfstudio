@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 3000 --bind 0.0.0.0",
-    "build": "rm -rf dist && mkdir -p dist && cp -r index.html app.js engine.js ocr.js fonts vendor icon-192.png icon-512.png manifest.webmanifest sw.js manus-routes.json dist/",
-    "test": "node tests/smoke.mjs",
-    "check": "node --check app.js && node --check engine.js && node --check sw.js && npm test && npm run build"
+    "build": "rm -rf dist && mkdir -p dist && cp -r index.html app.js compiler.js engine.js ocr.js fonts vendor icon-192.png icon-512.png manifest.webmanifest sw.js manus-routes.json vercel.json word.html word.css word.js word-editor.html word-editor.js word-extract.js word-transfer.js word-commands.html word-addin dist/",
+    "test": "node tests/smoke.mjs && node tests/word.test.mjs",
+    "check": "node --check app.js && node --check engine.js && node --check sw.js && node --check word.js && node --check word-editor.js && npm test && npm run build"
   }
 }

@@ -110,6 +110,38 @@ export class Engine {
     return count;
   }
 
+  /** Crée un nouveau document PDF vierge (ex: A4 595x842 pt). */
+  createBlank(width = 595, height = 842) {
+    const next = new mupdf.PDFDocument();
+    const res = next.newDictionary();
+    const buf = new mupdf.Buffer();
+    const page = next.addPage([0, 0, width, height], 0, res, buf);
+    next.insertPage(-1, page);
+    buf.destroy();
+    const previous = this.doc;
+    this.doc = next;
+    this.fonts.clear();
+    this.docFonts.clear();
+    this.docFontObjects.clear();
+    this.password = null;
+    previous?.destroy();
+    return this.doc.countPages();
+  }
+
+  /** Ajoute une page blanche au document courant. */
+  addBlankPage(at = this.doc?.countPages() ?? 0, width = 595, height = 842) {
+    if (!this.doc) throw new Error("Aucun document ouvert.");
+    const count = this.doc.countPages();
+    const pos = Math.max(0, Math.min(count, Number.isInteger(at) ? at : count));
+    const res = this.doc.newDictionary();
+    const buf = new mupdf.Buffer();
+    const page = this.doc.addPage([0, 0, width, height], 0, res, buf);
+    this.doc.insertPage(pos, page);
+    buf.destroy();
+    this._invalidateDocFonts();
+    return { count: this.doc.countPages(), at: pos };
+  }
+
   pageCount() { return this.doc.countPages(); }
 
   _save(options) {
@@ -500,7 +532,7 @@ export class Engine {
     return { rec: null, missing: [], requested: null };
   }
 
-  /** Dessine du texte. {x,y(baseline 1re ligne),text,family,size,color,bold,italic,align,width?,pitch?,bg?,fontKey?} */
+  /** Dessine du texte. {x,y(baseline 1re ligne),text,family,size,color,bold,italic,underline,strike,align,width?,pitch?,bg?,fontKey?} */
   async drawText(pageIdx, o) {
     const resolved = this._resolveFont(o);
     let rec = resolved.rec, missing = resolved.missing, requested = resolved.requested;
@@ -517,6 +549,7 @@ export class Engine {
       const [bx0, by0, bx1, by1] = o.bg.rect, [br, bg, bb] = o.bg.color;
       parts.push(enc(`${num(br)} ${num(bg)} ${num(bb)} rg ${num(bx0)} ${num(by0)} ${num(bx1 - bx0)} ${num(by1 - by0)} re f\n`));
     }
+    const deco = []; // rectangles souligné / barré (coordonnées haut-gauche)
     parts.push(enc(`BT /${name} ${num(size)} Tf ${num(r)} ${num(g)} ${num(b)} rg\n`));
     lines.forEach(({ t: line, last }, k) => {
       let x = o.x;
@@ -524,9 +557,13 @@ export class Engine {
       const left = o.boxLeft ?? o.x, right = o.boxRight ?? (o.x + (o.width ?? w));
       if (o.align === "center") x = (left + right) / 2 - w / 2;
       else if (o.align === "right") x = right - w;
+      const baseY = o.y + k * pitch;
+      const th = Math.max(0.6, size * 0.06);
+      if (o.underline) deco.push([x, baseY + size * 0.11, w, th]);
+      if (o.strike) deco.push([x, baseY - size * 0.32, w, th]);
       const spaces = (line.match(/ /g) || []).length;
       const tw = o.justify && o.width && !last && spaces ? (o.width - w) / spaces : 0;
-      const matrix = `${num(tw)} Tw 1 0 0 -1 ${num(x)} ${num(o.y + k * pitch)} Tm `;
+      const matrix = `${num(tw)} Tw 1 0 0 -1 ${num(x)} ${num(baseY)} Tm `;
       if (rec.cid) {
         let hex = "<";
         for (const ch of line) {
@@ -539,6 +576,9 @@ export class Engine {
       } else parts.push(enc(matrix + "("), new Uint8Array(winAnsi(line)), enc(") Tj\n"));
     });
     parts.push(enc("ET\n"));
+    for (const [dx, dy, dw, dh] of deco) {
+      if (dw > 0.5) parts.push(enc(`${num(r)} ${num(g)} ${num(b)} rg ${num(dx)} ${num(dy)} ${num(dw)} ${num(dh)} re f\n`));
+    }
     const len = parts.reduce((s, p) => s + p.length, 0);
     const buf = new Uint8Array(len); let off = 0;
     for (const p of parts) { buf.set(p, off); off += p.length; }
