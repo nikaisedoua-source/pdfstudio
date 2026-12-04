@@ -84,6 +84,7 @@ export class Engine {
     this.doc = null;
     this.fonts = new Map();          // polices de substitution ajoutées
     this.docFonts = new Map();       // polices trouvées dans le document
+    this.fontSamples = new Map();    // largeurs imprimées par caractère, pour vérifier la table Unicode des polices d'origine
     this.docFontObjects = new Map(); // polices d'origine réinjectées
     this.password = null;            // mot de passe du document courant (jamais exporté)
     this.tag = Math.random().toString(36).slice(2, 6);
@@ -119,6 +120,7 @@ export class Engine {
     this.doc = next;
     this.fonts.clear();
     this.docFonts.clear();
+    this.fontSamples.clear();
     this.docFontObjects.clear();
     previous?.destroy();
     return count;
@@ -136,6 +138,7 @@ export class Engine {
     this.doc = next;
     this.fonts.clear();
     this.docFonts.clear();
+    this.fontSamples.clear();
     this.docFontObjects.clear();
     this.password = null;
     previous?.destroy();
@@ -258,6 +261,7 @@ export class Engine {
           const fontName = font.getName();
           const style = { font: fontName, size, color: toRGB(color), bold: font.isBold(), italic: font.isItalic() };
           this.docFonts.set(fontName, font);
+          if (_q && c.trim()) this._sample(fontName, c, Math.hypot(_q[6] - _q[4], _q[7] - _q[5]) / size);
           if (!fonts.has(fontName)) fonts.set(fontName, {
             name: fontName, label: cleanFontName(fontName),
             ...fontFlags(fontName, font), serif: font.isSerif(), mono: font.isMono(),
@@ -486,9 +490,35 @@ export class Engine {
     return rec;
   }
 
+  _sample(fontName, c, width) {
+    let m = this.fontSamples.get(fontName);
+    if (!m) this.fontSamples.set(fontName, m = new Map());
+    const ws = m.get(c);
+    if (!ws) m.set(c, [width]); else if (ws.length < 4) ws.push(width);
+  }
+
+  /**
+   * Une police intégrée n'est réutilisée que si sa table Unicode donne, pour les
+   * caractères déjà imprimés dans le PDF, la largeur réellement imprimée. Les sous-
+   * ensembles produits par Word ou macOS ont souvent une table fausse : « 1 » y
+   * tombe sur un autre glyphe (une apostrophe…), alors on prend la police de
+   * remplacement.
+   */
+  _fontTrusted(fontName) {
+    const font = this.docFonts.get(fontName), samples = this.fontSamples.get(fontName);
+    if (!font || !samples) return Boolean(font);
+    for (const [ch, ws] of samples) {
+      const gid = font.encodeCharacter(ch.codePointAt(0));
+      if (!gid) continue; // caractère absent : canType le signale déjà
+      const adv = font.advanceGlyph(gid);
+      if (!ws.some((w) => Math.abs(w - adv) <= Math.max(0.06, adv * 0.08))) return false;
+    }
+    return true;
+  }
+
   _originalFont(fontName, bold, italic) {
     const font = this.docFonts.get(fontName);
-    if (!font) return null;
+    if (!font || !this._fontTrusted(fontName)) return null;
     const flags = fontFlags(fontName, font);
     if (Boolean(bold) !== flags.bold || Boolean(italic) !== flags.italic) return null;
     let rec = this.docFontObjects.get(fontName);
@@ -998,6 +1028,7 @@ export class Engine {
   // ---------- Pages ----------
   _invalidateDocFonts() {
     this.docFonts.clear();
+    this.fontSamples.clear();
     this.docFontObjects.clear();
   }
 

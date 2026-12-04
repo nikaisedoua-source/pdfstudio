@@ -1,4 +1,4 @@
-import { Engine, FAMILIES, fontBase } from "./engine.js";
+import { Engine, FAMILIES, fontBase, guessFamily } from "./engine.js";
 import { recognize, recognizeLines } from "./ocr.js";
 
 const $ = (s) => document.querySelector(s);
@@ -764,6 +764,7 @@ function openEditor(unit, bg = null, at = null) {
   ta.innerHTML = unitHtml(unit);
   S.ed.ta = ta; ov.append(ta);
   styleEditor(); mountTextFrame(); mountTextToolbar(); renderPanel();
+  S.ed.origHtml = ta.innerHTML; S.ed.origSt = JSON.stringify(st);
   ta.focus();
   // curseur à l'endroit cliqué (sinon à la fin)
   const sel = window.getSelection();
@@ -952,6 +953,8 @@ function setEditorText(text) {
 
 function fontCss(st) {
   const docFont = st.fontKey ? (S.model?.fonts || []).find((f) => f.name === st.fontKey) : null;
+  const named = st.fontKey ? guessFamily(st.fontKey) : null; // Calibri/Carlito, Arial Black… : le nom fait foi, pas le drapeau « serif » de la police
+  if (docFont && (named === "carlito" || named === "arialblack")) return FAMILIES[named].css;
   if (docFont) return docFont.mono ? FAMILIES.mono.css : docFont.serif ? FAMILIES.serif.css : FAMILIES.sans.css;
   return FAMILIES[st.family]?.css || FAMILIES.serif.css;
 }
@@ -979,6 +982,12 @@ function autosize() {
   const ta = S.ed.ta;
   if (ta.tagName === "TEXTAREA") { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; }
   else { ta.style.height = "auto"; ta.style.height = Math.max(ta.scrollHeight, 20) + 2 + "px"; }
+}
+function editorChanged() {
+  const ed = S.ed;
+  if (!ed) return false;
+  if (ed.unit.isNew) return Boolean(ed.ta.innerText.trim());
+  return ed.ta.innerHTML !== ed.origHtml || JSON.stringify(ed.st) !== ed.origSt || (!ed.bg && !close4(ed.unit.bbox, ed.origRect));
 }
 function closeEditor() {
   if (S.ed) {
@@ -1458,7 +1467,14 @@ ov.addEventListener("pointerdown", (e) => {
     return;
   }
   if (e.target !== ov && S.tool !== "addtext") return;
-  if (S.tool === "select") { if (e.target === ov && (S.sel || S.ed)) { S.sel = null; closeEditor(); drawOverlay(); renderPanel(); } return; }
+  if (S.tool === "select") {
+    if (e.target === ov && (S.sel || S.ed)) {
+      // Clic à côté : on garde ce qui a été tapé (Échap reste le moyen d'annuler).
+      if (editorChanged()) { S.sel = null; applyEditor(); return; }
+      S.sel = null; closeEditor(); drawOverlay(); renderPanel();
+    }
+    return;
+  }
   if (e.target.id === "ed" || e.target.closest(".ce-editor")) return;
   e.preventDefault();
   const [x, y] = ptAt(e);

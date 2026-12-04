@@ -152,15 +152,31 @@ function openBrochure(sermonText, tries = 0) {
   else toast("PDF Studio n’a pas pu ouvrir la brochure. Ferme la fenêtre et réessaie.");
 }
 
+// Dans Word sur Mac, une touche Échap que la page laisse passer ferme toute la
+// fenêtre (et le travail en cours). PDF Studio s'en sert déjà pour annuler ou
+// désélectionner : on garde ces usages et on empêche seulement la fermeture.
+function holdEscape(e) {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  e.preventDefault();
+  const doc = e.target?.ownerDocument || document;
+  const open = e.target?.closest?.("dialog[open]") || doc.querySelector("dialog[open]");
+  if (open && open.dispatchEvent(new Event("cancel", { cancelable: true }))) open.close();
+}
+window.addEventListener("keydown", holdEscape);
+
 frame.addEventListener("load", () => {
   frameReady = true;
+  try { frame.contentWindow.addEventListener("keydown", holdEscape); } catch { /* autre origine */ }
   watchDownloads();
   if (queuedPdf) { const q = queuedPdf; queuedPdf = null; giveToStudio(q); }
 });
 
+let heard = false, readyTimer = null;
 function onParentMessage(arg) {
+  heard = true; clearInterval(readyTimer);
   let message;
   try { message = JSON.parse(arg.message); } catch { return; }
+  if (message.type === "hello") return; // le panneau a entendu « ready »
   if (message.type === "choices") { showChoices(message); return; }
   if (message.type === "choice-done") { choiceDone(message); return; }
   let file;
@@ -180,7 +196,13 @@ if (window.Office) {
     if (!Office.context?.ui?.messageParent) return; // page ouverte hors de Word
     officeReady = true;
     nativeDownloads = Office.context.diagnostics?.platform === "OfficeOnline";
-    Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage, () => post({ type: "ready" }));
+    Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage, () => {
+      // Le premier « ready » peut partir avant que le panneau n'écoute (fenêtre
+      // ouverte depuis le cache) : on le répète jusqu'à la première réponse.
+      post({ type: "ready" });
+      let tries = 0;
+      readyTimer = setInterval(() => { if (heard || ++tries > 20) clearInterval(readyTimer); else post({ type: "ready" }); }, 1000);
+    });
   });
 }
 

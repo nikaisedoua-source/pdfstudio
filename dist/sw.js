@@ -1,6 +1,6 @@
 // Précache uniquement l’application; le préfixe évite d’effacer les caches d’autres sites.
 const CACHE_PREFIX = "pdfstudio-";
-const CACHE = `${CACHE_PREFIX}v27`;
+const CACHE = `${CACHE_PREFIX}v31`;
 const FILES = [
   "./", "index.html", "app.js", "compiler.js?v=20", "engine.js", "pdf-to-word.js", "docx-writer.js", "ocr.js", "brochure-engine.js?v=2", "brochure.js?v=2", "fonts/EBGaramond-Regular.ttf", "fonts/EBGaramond-Italic.ttf", "brochure/ornement.png", "guide.pdf", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "vendor/mupdf.js", "vendor/mupdf-wasm.js", "vendor/mupdf-wasm.wasm",
