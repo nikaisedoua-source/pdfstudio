@@ -88,13 +88,69 @@ async function forward(blob, name) {
   if (!officeReady) return;
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const kind = /\.docx$/i.test(name) ? "docx" : "pdf";
-  sendFile(post, kind, bytes, { name });
-  toast(kind === "docx"
-    ? `Recueil <b>${escapeHtml(name)}</b> envoyé au panneau Word : choisis où l’insérer.`
-    : `PDF <b>${escapeHtml(name)}</b> envoyé au panneau Word.`);
+  const source = frame.contentWindow.document.getElementById("brochureDlg")?.open ? "brochure" : "studio";
+  sendFile(post, kind, bytes, { name, source });
+  toast(`Préparation de <b>${escapeHtml(name)}</b>…`);
 }
 
+/** Choix proposés par Word pour le fichier exporté, affichés ici même. */
+function showChoices({ name, text, actions }) {
+  const box = document.getElementById("choices");
+  document.getElementById("choiceName").textContent = name || "";
+  document.getElementById("choiceText").textContent = text || "";
+  const row = document.getElementById("choiceActions");
+  row.replaceChildren();
+  actions.forEach(({ label, primary }, index) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    if (primary) b.className = "primary";
+    b.onclick = () => {
+      row.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+      setChoiceStatus("En cours…");
+      post({ type: "choice", index });
+    };
+    row.append(b);
+  });
+  setChoiceStatus("");
+  clearTimeout(toast.timer);
+  document.getElementById("toast").classList.remove("show");
+  box.hidden = false;
+}
+
+function setChoiceStatus(text, kind = "") {
+  const el = document.getElementById("choiceStatus");
+  el.textContent = text;
+  el.className = kind;
+}
+
+function choiceDone({ ok, text, inWord }) {
+  const row = document.getElementById("choiceActions");
+  row.querySelectorAll("button").forEach((x) => { x.disabled = false; });
+  setChoiceStatus(text || (ok ? "C’est fait." : "Échec."), ok ? "ok" : "err");
+  if (ok && inWord) {
+    // Le document Word est derrière cette fenêtre : proposer de la fermer.
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "primary"; b.textContent = "Fermer et voir le document";
+    b.onclick = () => post({ type: "close-editor" });
+    row.replaceChildren(b);
+  }
+}
+
+document.getElementById("choiceClose").onclick = () => { document.getElementById("choices").hidden = true; };
+
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/** Ouvre « Brochure d'impression » de PDF Studio avec le texte du document Word. */
+function openBrochure(sermonText, tries = 0) {
+  const api = frameReady && frame.contentWindow.pdfStudioBrochure;
+  if (api) {
+    api.open({ sermonText });
+    toast("Le texte de ton document est dans <b>Brochure d’impression</b> : vérifie contacts et liste, puis « Préparer la brochure ».");
+    return;
+  }
+  if (tries < 60) setTimeout(() => openBrochure(sermonText, tries + 1), 250);
+  else toast("PDF Studio n’a pas pu ouvrir la brochure. Ferme la fenêtre et réessaie.");
+}
 
 frame.addEventListener("load", () => {
   frameReady = true;
@@ -105,8 +161,14 @@ frame.addEventListener("load", () => {
 function onParentMessage(arg) {
   let message;
   try { message = JSON.parse(arg.message); } catch { return; }
+  if (message.type === "choices") { showChoices(message); return; }
+  if (message.type === "choice-done") { choiceDone(message); return; }
   let file;
   try { file = receiver.handle(message); } catch (e) { toast(escapeHtml(e.message)); return; }
+  if (file && !file.pending && file.kind === "brochure") {
+    openBrochure(new TextDecoder().decode(file.bytes));
+    return;
+  }
   if (file && !file.pending && file.kind === "pdf") {
     giveToStudio({ bytes: file.bytes, name: file.meta.name });
     toast("Ton document Word est ouvert dans PDF Studio.");
@@ -122,4 +184,4 @@ if (window.Office) {
   });
 }
 
-window.pdfStudioWordEditor = { giveToStudio, receiver };
+window.pdfStudioWordEditor = { giveToStudio, openBrochure, receiver };

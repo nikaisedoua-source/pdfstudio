@@ -17,8 +17,22 @@ export function guessFamily(fontName = "") {
   if (/calibri|carlito/.test(n)) return "carlito";
   if (/mono|courier|consol/.test(n)) return "mono";
   if (/times|serif|garamond|georgia|cambria|palatino|book|minion/.test(n) && !/sans/.test(n)) return "serif";
-  if (/arial|helvet|sans|verdana|tahoma|segoe|roboto|open/.test(n)) return "sans";
+  if (/arial|helvet|sans|verdana|tahoma|segoe|roboto|open|aptos|lato|inter|montserrat|poppins|nunito|source|noto/.test(n)) return "sans";
   return "serif";
+}
+
+/** Famille d'une police du document, sans préfixe de sous-ensemble ni variante (gras, italique…). */
+export function fontBase(fontName = "") {
+  return String(fontName).replace(/^[A-Z]{6}\+/, "").split(/[-,]/)[0].replace(/(PS)?(MT)?$/, "").toLowerCase();
+}
+
+/** Gras / italique d'une police d'après mupdf et, à défaut, d'après son nom. */
+export function fontFlags(fontName = "", font = null) {
+  const n = String(fontName).replace(/^[A-Z]{6}\+/, "");
+  return {
+    bold: Boolean(font?.isBold?.()) || /bold|black|heavy|semibold|demibold/i.test(n),
+    italic: Boolean(font?.isItalic?.()) || /italic|oblique|ital$|-it$/i.test(n),
+  };
 }
 
 const INFO = {
@@ -239,35 +253,88 @@ export class Engine {
       st.walk({
         onImageBlock: (bbox, _t, image) => images.push({ id: images.length, bbox: [...bbox], image }),
         beginTextBlock: () => { blk = { lines: [] }; },
-        beginLine: (bbox) => { ln = { bbox: [...bbox], text: "", x: null, y: null, style: null, mixed: false, glyphs: [], size: null }; },
+        beginLine: (bbox) => { ln = { bbox: [...bbox], text: "", x: null, y: null, style: null, mixed: false, glyphs: [], size: null, runs: [] }; },
         onChar: (c, origin, font, size, _q, color, _bidi) => {
           const fontName = font.getName();
           const style = { font: fontName, size, color: toRGB(color), bold: font.isBold(), italic: font.isItalic() };
           this.docFonts.set(fontName, font);
           if (!fonts.has(fontName)) fonts.set(fontName, {
             name: fontName, label: cleanFontName(fontName),
-            bold: font.isBold(), italic: font.isItalic(), serif: font.isSerif(), mono: font.isMono(),
+            ...fontFlags(fontName, font), serif: font.isSerif(), mono: font.isMono(),
             family: guessFamily(fontName),
           });
           if (ln.style === null && c.trim() !== "") { ln.x = origin[0]; ln.y = origin[1]; ln.style = style; ln.size = size; }
           else if (ln.style && c.trim() !== "" &&
             (Math.abs(ln.style.size - size) > 0.3 || ln.style.font !== style.font || ln.style.color.join() !== style.color.join())) ln.mixed = true;
           ln.text += c;
+          // Passages de même police (gras, italique…) pour réécrire le paragraphe sans perdre ses styles.
+          const run = ln.runs[ln.runs.length - 1], blank = c.trim() === "";
+          if (run && (run.font === fontName || blank)) run.t += c;
+          else if (run && !run.t.trim()) Object.assign(run, { t: run.t + c, font: fontName, size, color: style.color });
+          else ln.runs.push({ t: c, font: fontName, size, color: style.color });
           if (ln.size === null) ln.size = size;
           const q = _q ? quadRect(_q) : [origin[0], origin[1], origin[0] + size * 0.5, origin[1] + size];
-          ln.glyphs.push({ c, quad: [..._q], rect: q, origin: [...origin], size, font: fontName });
+          ln.glyphs.push({ c, quad: [..._q], rect: q, origin: [...origin], size, font: fontName, color: style.color });
         },
-        endLine: () => { ln.text = ln.text.replace(/\s+$/, ""); if (ln.style && ln.text.trim()) blk.lines.push(ln); ln = null; },
+        endLine: () => {
+          // Tabulation après un numéro de verset : gardée telle quelle (largeur d'origine).
+          const lead = /^(\s*\d+)\s/.exec(ln.text), gap = lead && ln.glyphs[lead[1].length];
+          if (gap && gap.rect[2] - gap.rect[0] > gap.size * 0.5) {
+            ln.tab = gap.rect[2] - gap.rect[0];
+            ln.text = lead[1] + "\t" + ln.text.slice(lead[0].length);
+            let at = lead[1].length;
+            for (const r of ln.runs) {
+              if (at < r.t.length) { r.t = r.t.slice(0, at) + "\t" + r.t.slice(at + 1); break; }
+              at -= r.t.length;
+            }
+          }
+          ln.text = ln.text.replace(/\s+$/, "");
+          while (ln.runs.length) {
+            const last = ln.runs[ln.runs.length - 1];
+            last.t = last.t.replace(/\s+$/, "");
+            if (last.t) break;
+            ln.runs.pop();
+          }
+          if (ln.style && ln.text.trim()) blk.lines.push(ln); ln = null; },
         endTextBlock: () => { if (blk.lines.length) blocks.push(blk); blk = null; },
       });
 
-      // Unités éditables: un bloc entier si son style est uniforme, sinon ligne par ligne.
+      // Unités éditables : un paragraphe entier, même s'il mélange gras et italique
+      // (numéro de verset en gras, mot en italique…). Seules les lignes qui mélangent
+      // des tailles ou des couleurs restent modifiables ligne par ligne.
       const units = [];
-      const same = (a, b) => Math.abs(a.size - b.size) <= 0.3 && a.font === b.font && a.color.join() === b.color.join();
+      const sameColor = (a, b) => a.join() === b.join();
+      const near = (a, b) => Math.abs(a.size - b.size) <= 0.6 && sameColor(a.color, b.color);
+      // Certains PDF (Word, Aptos…) mettent chaque ligne dans son propre bloc :
+      // on recolle les blocs qui se suivent comme les lignes d'un même texte.
+      const flow = [];
       for (const b of blocks) {
-        const uniform = b.lines.every((l) => !l.mixed && same(l.style, b.lines[0].style));
-        const groups = uniform ? [b.lines] : b.lines.map((l) => [l]);
-        for (const g of groups) units.push(this._unit(g, units.length));
+        const p = flow[flow.length - 1], a = p?.lines[p.lines.length - 1], c = b.lines[0];
+        if (a && this._continues(p, a, c)) p.lines.push(...b.lines);
+        else flow.push({ lines: [...b.lines] });
+      }
+      for (const b of flow) {
+        let group = [], gd = null;
+        const flush = () => {
+          if (!group.length) return;
+          const st = this._dominant(group), geo = this._geometry(group, st);
+          if (geo.align === "left" && group.length > 1) {
+            for (const part of this._split(group, geo, st)) units.push(this._unit(part.lines, units.length, { geo, multi: true }));
+          } else units.push(this._unit(group, units.length, { geo, multi: group.length > 1 }));
+          group = []; gd = null;
+        };
+        for (const l of b.lines) {
+          const d = this._dominant([l]);
+          if (!l.runs.every((r) => !r.t.trim() || near(r, d))) {
+            flush();
+            units.push(this._unit([l], units.length, { mixed: true }));
+            continue;
+          }
+          if (gd && !near(d, gd)) flush();
+          gd ??= d;
+          group.push(l);
+        }
+        flush();
       }
       return { units, images, fonts: [...fonts.values()] };
     } finally {
@@ -282,57 +349,124 @@ export class Engine {
     return (this._metrics[name] ??= new mupdf.Font(name));
   }
 
-  _unit(lines, id) {
-    const x0 = Math.min(...lines.map((l) => l.bbox[0])), y0 = Math.min(...lines.map((l) => l.bbox[1]));
-    const x1 = Math.max(...lines.map((l) => l.bbox[2])), y1 = Math.max(...lines.map((l) => l.bbox[3]));
-    const st = lines[0].style;
-    const family = guessFamily(st.font);
-    const metric = this._metric(family);
-    const wid = (t) => this._width(metric, t, st.size);
+  /** La ligne `c` (début d'un bloc) continue-t-elle le texte du bloc `blk`, dont `a` est la dernière ligne ? */
+  _continues(blk, a, c) {
+    const da = this._dominant([a]), dc = this._dominant([c]);
+    if (Math.abs(da.size - dc.size) > 0.6 || da.color.join() !== dc.color.join()) return false;
+    const dy = c.y - a.y, size = Math.max(da.size, dc.size);
+    if (!(dy > size * 0.6 && dy < size * 1.9)) return false; // ligne suivante, sans blanc entre les deux
+    const left = Math.min(...blk.lines.map((l) => l.bbox[0])), right = Math.max(...blk.lines.map((l) => l.bbox[2]));
+    if (Math.min(right, c.bbox[2]) - Math.max(left, c.bbox[0]) <= 0) return false; // autre colonne
+    if (c.bbox[0] < left - size * 0.5 || c.bbox[0] > left + size * 3) return false;  // retrait raisonnable
+    return true;
+  }
 
-    // interligne
+  /** Style majoritaire (en nombre de caractères) d'un ensemble de lignes. */
+  _dominant(lines) {
+    const count = new Map();
+    let best = null;
+    for (const l of lines) for (const r of l.runs) {
+      const n = r.t.replace(/\s/g, "").length;
+      if (!n) continue;
+      const k = `${r.font}|${r.size.toFixed(1)}|${r.color.join()}`;
+      const e = count.get(k) || { n: 0, r };
+      e.n += n; count.set(k, e);
+      if (!best || e.n > best.n) best = e;
+    }
+    const r = best?.r ?? { font: lines[0].style.font, size: lines[0].style.size, color: lines[0].style.color };
+    return { font: r.font, size: r.size, color: r.color, ...fontFlags(r.font, this.docFonts.get(r.font)) };
+  }
+
+  /** Géométrie d'un groupe de lignes : bords, interligne, alignement, justification. */
+  _geometry(lines, st) {
+    const x0 = Math.min(...lines.map((l) => l.bbox[0])), x1 = Math.max(...lines.map((l) => l.bbox[2]));
     let pitch = st.size * 1.2;
     if (lines.length > 1) {
       const d = []; for (let k = 1; k < lines.length; k++) d.push(lines[k].y - lines[k - 1].y);
       const pos = d.filter((v) => v > st.size * 0.5).sort((a, b) => a - b);
       if (pos.length) { const base = pos[0]; const close = pos.filter((v) => v < base * 1.6); pitch = close[Math.floor(close.length / 2)]; }
     }
-    // alignement
     let align = "left";
     const spread = (a) => Math.max(...a) - Math.min(...a);
     if (lines.length > 1) {
       const L = lines.map((l) => l.bbox[0]), R = lines.map((l) => l.bbox[2]);
       const cx = lines.map((l) => (l.bbox[0] + l.bbox[2]) / 2);
+      // Un retrait de première ligne ne change pas l'alignement à gauche.
+      const Lrest = L.filter((v, k) => k === 0 || lines[k].y - lines[k - 1].y < pitch * 1.5);
       if (spread(L) < 1.5) align = "left";
       else if (spread(R) < 1.5) align = "right";
       else if (spread(cx) < 2) align = "center";
+      else if (spread(L.slice(1)) < 1.5 || spread(Lrest.slice(1)) < 1.5) align = "left";
     }
-    // justification: plusieurs lignes non finales avec le même bord droit
+    // justification : plusieurs lignes non finales avec le même bord droit
     const flush = lines.filter((l, k) => k < lines.length - 1 && Math.abs(l.bbox[2] - x1) <= 1.5 && lines[k + 1].y - l.y < pitch * 1.5).length;
     const justify = lines.length > 1 && align === "left" && flush >= 2;
-    const W = x1 - x0, space = wid(" ");
+    return { x0, x1, W: x1 - x0, pitch, align, justify };
+  }
 
-    // paragraphes: relie les lignes coupées automatiquement, garde les lignes vides
-    const paras = []; let cur = null, prev = null;
+  /** Découpe un groupe en paragraphes : relie les lignes coupées automatiquement. */
+  _split(lines, geo, st) {
+    const metric = this._metric(guessFamily(st.font));
+    const wid = (t) => this._width(metric, t, st.size), space = wid(" ");
+    const out = []; let cur = null, prev = null;
     for (const l of lines) {
-      let gap = 1;
-      if (prev) gap = Math.max(1, Math.round((l.y - prev.y) / pitch));
+      const gap = prev ? Math.max(1, Math.round((l.y - prev.y) / geo.pitch)) : 1;
       let join = false;
-      if (cur !== null && gap === 1 && align !== "center") {
-        const next = l.text.split(/\s+/)[0];
-        join = prev.bbox[2] >= x1 - 1.5 || (prev.bbox[2] - x0) + space + wid(next) > W + 0.5;
+      if (cur && gap === 1 && geo.align !== "center") {
+        const next = l.text.trimStart().split(/\s+/)[0];
+        join = prev.bbox[2] >= geo.x1 - 1.5 || (prev.bbox[2] - geo.x0) + space + wid(next) > geo.W + 0.5;
+        // Début de paragraphe visible : retrait de première ligne, ou numéro (verset) dans un autre style.
+        const lead = l.runs.find((r) => r.t.trim());
+        if (join && geo.align === "left" && l.bbox[0] > geo.x0 + Math.max(3, st.size * 0.4)) join = false;
+        if (join && lead && lead.font !== st.font && /^\s*\d+[\s.)]/.test(lead.t + " ")) {
+          const fl = fontFlags(lead.font, this.docFonts.get(lead.font));
+          if (fl.bold !== st.bold || fl.italic !== st.italic) join = false;
+        }
       }
-      if (join) cur += " " + l.text;
-      else { if (cur !== null) paras.push(cur); for (let g = 1; g < gap; g++) paras.push(""); cur = l.text; }
+      if (join) cur.lines.push(l);
+      else { cur = { gapBefore: prev ? gap - 1 : 0, lines: [l] }; out.push(cur); }
       prev = l;
     }
-    if (cur !== null) paras.push(cur);
+    return out;
+  }
+
+  _unit(lines, id, { geo = null, multi = lines.length > 1, mixed = false } = {}) {
+    const y0 = Math.min(...lines.map((l) => l.bbox[1])), y1 = Math.max(...lines.map((l) => l.bbox[3]));
+    const st = this._dominant(lines);
+    geo ??= this._geometry(lines, st);
+    const { x0, x1, W, pitch, align, justify } = geo;
+    const family = guessFamily(st.font);
+    const base = fontBase(st.font);
+
+    // paragraphes et passages de style (le texte d'un paragraphe = ses passages mis bout à bout)
+    const paras = [], runs = [];
+    const add = (p, r) => {
+      const last = p[p.length - 1];
+      if (last && last.font === r.font) last.t += r.t;
+      else p.push({ ...r });
+    };
+    for (const part of this._split(lines, geo, st)) {
+      for (let g = 0; g < part.gapBefore; g++) { paras.push(""); runs.push([]); }
+      const p = [];
+      part.lines.forEach((l, k) => {
+        if (k && p.length) p[p.length - 1].t += " ";
+        for (const r of l.runs) {
+          const flags = fontFlags(r.font, this.docFonts.get(r.font));
+          // Un autre sous-ensemble de la même police, même graisse : c'est le texte courant.
+          const font = r.font !== st.font && fontBase(r.font) === base && flags.bold === st.bold && flags.italic === st.italic ? st.font : r.font;
+          add(p, { t: r.t, font, bold: flags.bold, italic: flags.italic });
+        }
+      });
+      runs.push(p);
+      paras.push(p.map((r) => r.t).join(""));
+    }
+    const rich = runs.some((p) => p.some((r) => r.font !== st.font && r.t.trim()));
 
     const glyphs = lines.flatMap((l) => l.glyphs).filter((g) => g.c.trim() !== "" && g.rect[2] > g.rect[0] && g.rect[3] > g.rect[1]);
 
     return {
       id, bbox: [x0, y0, x1, y1], x: lines[0].x, y: lines[0].y, pitch, align, justify,
-      multi: lines.length > 1, width: W, paras, mixed: lines.some((l) => l.mixed), glyphs,
+      multi, width: W, paras, runs, rich, mixed, glyphs, tab: lines.find((l) => l.tab)?.tab ?? null,
       lines: lines.map((l) => ({ bbox: [...l.bbox], x: l.x, y: l.y, text: l.text, size: l.size })),
       style: { family, size: st.size, color: st.color, bold: st.bold, italic: st.italic, origFont: st.font, fontKey: st.font },
     };
@@ -355,7 +489,8 @@ export class Engine {
   _originalFont(fontName, bold, italic) {
     const font = this.docFonts.get(fontName);
     if (!font) return null;
-    if (Boolean(bold) !== font.isBold() || Boolean(italic) !== font.isItalic()) return null;
+    const flags = fontFlags(fontName, font);
+    if (Boolean(bold) !== flags.bold || Boolean(italic) !== flags.italic) return null;
     let rec = this.docFontObjects.get(fontName);
     if (!rec) {
       rec = { font, obj: this.doc.addFont(font), name: `FOrig${this.tag}${++uid}`, cid: true, original: true };
@@ -489,14 +624,65 @@ export class Engine {
    */
   async replaceText(pageIdx, unit, opts) {
     this._redactRects(pageIdx, this._redactionRectsFor(unit), { text: mupdf.PDFPage.REDACT_TEXT_REMOVE });
-    const text = (opts.text ?? "").replace(/\s+$/, "");
-    if (!text.trim()) return { fidelity: "removed" };
-    return this.drawText(pageIdx, {
-      x: unit.x, y: unit.y, width: unit.multi ? unit.width : null, pitch: unit.pitch,
+    const o = this._textOpts(unit, opts);
+    if (!o.text.trim()) return { fidelity: "removed" };
+    return opts.runs ? this.drawRich(pageIdx, o) : this.drawText(pageIdx, o);
+  }
+
+  _textOpts(unit, opts) {
+    return {
+      x: unit.x, y: unit.y, width: unit.multi ? unit.width : null, pitch: unit.pitch, tab: unit.tab,
       boxLeft: unit.bbox[0], boxRight: unit.bbox[2], justify: unit.justify,
-      ...opts, text, align: opts.align || unit.align,
+      ...opts, text: (opts.text ?? "").replace(/\s+$/, ""), align: opts.align || unit.align,
       fontKey: opts.fontKey === undefined ? (unit.style?.fontKey ?? unit.style?.origFont) : opts.fontKey,
-    });
+    };
+  }
+
+  /** Nombre de lignes qu'occupera le texte réécrit à la place de l'unité (sans rien modifier). */
+  async measureText(pageIdx, unit, opts) {
+    const o = this._textOpts(unit, opts);
+    if (!o.text.trim()) return 0;
+    return (await this.drawRich(pageIdx, { ...o, measure: true })).lines;
+  }
+
+  /**
+   * Décale verticalement un texte existant sans le recomposer : chaque mot est redessiné
+   * à sa position d'origine, dans sa police, `dy` points plus bas (ou plus haut si négatif).
+   */
+  async shiftText(pageIdx, unit, dy) {
+    const pieces = [];
+    for (const g of unit.glyphs) {
+      const p = pieces[pieces.length - 1];
+      const near = p && p.font === g.font && Math.abs(p.y - g.origin[1]) < 0.5 && Math.abs(p.size - g.size) < 0.1
+        && p.color.join() === (g.color || [0, 0, 0]).join() && g.origin[0] - p.end < g.size * 0.12 && g.origin[0] >= p.end - g.size * 0.05;
+      if (near) { p.t += g.c; p.end = g.rect[2]; }
+      else pieces.push({ t: g.c, x: g.origin[0], y: g.origin[1], end: g.rect[2], font: g.font, size: g.size, color: g.color || [0, 0, 0] });
+    }
+    const recs = new Map();
+    for (const p of pieces) {
+      const key = p.font;
+      if (!recs.has(key)) {
+        const text = pieces.filter((q) => q.font === key).map((q) => q.t).join("");
+        const fl = fontFlags(key, this.docFonts.get(key));
+        const orig = this._originalFont(key, fl.bold, fl.italic);
+        const unicode = [...text].some((ch) => ch.codePointAt(0) > 255);
+        recs.set(key, orig && this.canType(key, text).ok ? orig : await this._font(guessFamily(key), fl.bold, fl.italic, unicode));
+      }
+    }
+    this._redactRects(pageIdx, this._redactionRectsFor(unit), { text: mupdf.PDFPage.REDACT_TEXT_REMOVE });
+    const parts = [enc("BT 0 Tw 0 Tc\n")], fonts = {};
+    let current = null, color = null, size = null;
+    for (const p of pieces) {
+      const rec = recs.get(p.font);
+      if (rec !== current || p.size !== size) { current = rec; size = p.size; fonts[rec.name] = rec.obj; parts.push(enc(`/${rec.name} ${num(p.size)} Tf\n`)); }
+      if (p.color.join() !== color) { color = p.color.join(); parts.push(enc(`${p.color.map(num).join(" ")} rg\n`)); }
+      parts.push(enc(`1 0 0 -1 ${num(p.x)} ${num(p.y + dy)} Tm `), ...this._encode(rec, p.t));
+    }
+    parts.push(enc("ET\n"));
+    const len = parts.reduce((s, p) => s + p.length, 0);
+    const buf = new Uint8Array(len); let off = 0;
+    for (const p of parts) { buf.set(p, off); off += p.length; }
+    this._append(pageIdx, buf, { fonts });
   }
 
   /**
@@ -510,13 +696,14 @@ export class Engine {
     if (!text.trim()) return { fidelity: "removed" };
     const size = opts.size ?? unit.style.size;
     const [L, T, R] = rect;
-    return this.drawText(pageIdx, {
+    const o = {
       ...opts, text, size,
       x: L, y: T + size * 0.85,
       width: Math.max(20, R - L),
       boxLeft: L, boxRight: R,
-      pitch: opts.pitch ?? size * 1.2,
-    });
+      pitch: opts.pitch ?? size * 1.2, tab: unit.tab,
+    };
+    return opts.runs ? this.drawRich(pageIdx, o) : this.drawText(pageIdx, o);
   }
 
   _resolveFont(o) {
@@ -584,6 +771,141 @@ export class Engine {
     for (const p of parts) { buf.set(p, off); off += p.length; }
     this._append(pageIdx, buf, { fonts: { [name]: rec.obj } });
     return { fidelity: rec.original ? "original" : "substitute", missing, requested };
+  }
+
+  /** Police d'un passage : la police d'origine (ou une variante de la même famille), sinon une substitution. */
+  async _runFont(run, family, text) {
+    let requested = null, missing = [];
+    if (run.fontKey) {
+      const base = fontBase(run.fontKey);
+      const names = [run.fontKey, ...[...this.docFonts.keys()].filter((n) => n !== run.fontKey && fontBase(n) === base)];
+      for (const name of names) {
+        if (!this._originalFont(name, run.bold, run.italic)) continue;
+        const can = this.canType(name, text);
+        if (can.ok) return { rec: this._originalFont(name, run.bold, run.italic), requested: null, missing: [] };
+        if (!requested) { requested = name; missing = can.missing; }
+      }
+    }
+    const unicode = [...text].some((ch) => ch.codePointAt(0) > 255);
+    return { rec: await this._font(family, run.bold, run.italic, unicode), requested, missing };
+  }
+
+  _encode(rec, str) {
+    if (!rec.cid) return [enc("("), new Uint8Array(winAnsi(str)), enc(") Tj\n")];
+    let hex = "<";
+    for (const ch of str) {
+      const gid = rec.font.encodeCharacter(ch.codePointAt(0));
+      if (!gid) throw new Error(`La police sélectionnée ne contient pas le glyphe « ${ch} ».`);
+      if (gid > 0xFFFF) throw new Error("Ce glyphe ne peut pas être encodé dans ce PDF.");
+      hex += gid.toString(16).padStart(4, "0");
+    }
+    return [enc(hex + "> Tj\n")];
+  }
+
+  /**
+   * Dessine un texte dont les passages ont leur propre style (gras, italique, police).
+   * Mêmes options que drawText, plus runs : [[{t, bold, italic, fontKey}]] (un tableau par paragraphe).
+   * Chaque mot est placé lui-même : la justification marche aussi avec les polices d'origine.
+   */
+  async drawRich(pageIdx, o) {
+    const size = o.size, pitch = o.pitch || size * 1.2;
+    const paras = o.runs ?? String(o.text ?? "").split("\n").map((t) => [{ t, bold: o.bold, italic: o.italic, fontKey: o.fontKey ?? null }]);
+    const keyOf = (r) => `${r.fontKey || ""}\u0001${r.bold ? 1 : 0}${r.italic ? 1 : 0}`;
+    const styles = new Map();
+    for (const p of paras) for (const r of p) {
+      const k = keyOf(r), e = styles.get(k);
+      if (e) e.text += r.t; else styles.set(k, { run: r, text: r.t });
+    }
+    const recs = new Map();
+    let requested = null, missing = [], original = true;
+    for (const [k, { run, text }] of styles) {
+      const res = await this._runFont(run, o.family, text.replace(/\s/g, ""));
+      recs.set(k, res.rec);
+      if (!res.rec.original) original = false;
+      if (res.requested && !requested) { requested = res.requested; missing = res.missing; }
+    }
+    const spaceOf = (rec) => { const gid = rec.font.encodeCharacter(32); const w = gid ? rec.font.advanceGlyph(gid) * size : 0; return w > 0 ? w : size * 0.25; };
+
+    const pg = this.pageSize(pageIdx);
+    const left = o.boxLeft ?? o.x;
+    const wrapRight = o.width ? left + o.width : pg.w - 10;
+    const alignRight = o.boxRight ?? (o.width ? left + o.width : null);
+    const tol = 1.0005; // métriques exactes de la police réellement utilisée
+    const tabW = o.tab || size * 0.75;
+
+    // mots (un mot peut changer de style en son milieu) puis lignes
+    const lines = [];
+    for (const p of paras) {
+      const words = []; let cur = null;
+      for (const r of p) {
+        const rec = recs.get(keyOf(r));
+        for (const part of r.t.split(/(\s+)/)) {
+          if (!part) continue;
+          if (!part.trim()) {
+            const tab = part.includes("\t");
+            if (cur) { cur.space = tab ? tabW : spaceOf(rec); cur.tab = tab; }
+            else if (tab) words.push({ pieces: [], w: tabW, space: 0, tab: false }); // tabulation en tête
+            cur = null;
+            continue;
+          }
+          if (!cur) { cur = { pieces: [], w: 0, space: spaceOf(rec), tab: false }; words.push(cur); }
+          const w = this._width(rec.font, part, size);
+          cur.pieces.push({ t: part, rec, w }); cur.w += w;
+        }
+      }
+      let line = [], lw = 0, first = true;
+      for (const w of words) {
+        const add = (line.length ? line[line.length - 1].space : 0) + w.w;
+        const limit = (wrapRight - (first ? o.x : left)) * tol;
+        if (line.length && lw + add > limit) { lines.push({ words: line, w: lw, first, last: false }); first = false; line = [w]; lw = w.w; }
+        else { line.push(w); lw += add; }
+      }
+      lines.push({ words: line, w: lw, first, last: true });
+    }
+    if (o.measure) return { lines: lines.length };
+
+    const [r, g, b] = o.color;
+    const parts = [], deco = [], fonts = {};
+    if (o.bg) {
+      const [bx0, by0, bx1, by1] = o.bg.rect, [br, bgc, bb] = o.bg.color;
+      parts.push(enc(`${num(br)} ${num(bgc)} ${num(bb)} rg ${num(bx0)} ${num(by0)} ${num(bx1 - bx0)} ${num(by1 - by0)} re f\n`));
+    }
+    parts.push(enc(`BT 0 Tw 0 Tc ${num(r)} ${num(g)} ${num(b)} rg\n`));
+    let current = null;
+    lines.forEach((ln, k) => {
+      const n = ln.words.length;
+      if (!n) return;
+      const start = ln.first ? o.x : left;
+      const baseY = o.y + k * pitch;
+      let x = start, extra = 0;
+      if (o.align === "center" && alignRight != null) x = (left + alignRight) / 2 - ln.w / 2;
+      else if (o.align === "right" && alignRight != null) x = alignRight - ln.w;
+      else if (o.justify && o.width && !ln.last) {
+        const gaps = ln.words.slice(0, -1).filter((w) => !w.tab).length; // les tabulations ne s'étirent pas
+        if (gaps) extra = Math.max(0, (wrapRight - start - ln.w) / gaps);
+      }
+      const x0 = x;
+      ln.words.forEach((w, j) => {
+        for (const pc of w.pieces) {
+          if (pc.rec !== current) { current = pc.rec; fonts[pc.rec.name] = pc.rec.obj; parts.push(enc(`/${pc.rec.name} ${num(size)} Tf\n`)); }
+          parts.push(enc(`1 0 0 -1 ${num(x)} ${num(baseY)} Tm `), ...this._encode(pc.rec, pc.t));
+          x += pc.w;
+        }
+        if (j < n - 1) x += w.space + (w.tab ? 0 : extra);
+      });
+      const th = Math.max(0.6, size * 0.06);
+      if (o.underline) deco.push([x0, baseY + size * 0.11, x - x0, th]);
+      if (o.strike) deco.push([x0, baseY - size * 0.32, x - x0, th]);
+    });
+    parts.push(enc("ET\n"));
+    for (const [dx, dy, dw, dh] of deco) {
+      if (dw > 0.5) parts.push(enc(`${num(r)} ${num(g)} ${num(b)} rg ${num(dx)} ${num(dy)} ${num(dw)} ${num(dh)} re f\n`));
+    }
+    const len = parts.reduce((s, p) => s + p.length, 0);
+    const buf = new Uint8Array(len); let off = 0;
+    for (const p of parts) { buf.set(p, off); off += p.length; }
+    this._append(pageIdx, buf, { fonts });
+    return { fidelity: original ? "original" : "substitute", missing, requested, lines: lines.length };
   }
 
   // ---------- Images ----------

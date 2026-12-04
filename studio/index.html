@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mini-Studio</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f766e">
+<style>
+:root{--bg:#f6f5f1;--sf:#fff;--tx:#1c1b18;--mu:#77746b;--ac:#0f766e;--bd:#dedbd2;--rd:#c0392b;--or:#d98e04;--gr:#2e9d5b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);font-synthesis:none;scroll-behavior:smooth}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161614;--sf:#222220;--tx:#efede6;--mu:#9c998f;--ac:#2dd4bf;--bd:#3a3935;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161614;--sf:#222220;--tx:#efede6;--mu:#9c998f;--ac:#2dd4bf;--bd:#3a3935;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:900px;margin:auto;padding:16px;display:grid;gap:14px}
+h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 8px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:14px}
+button{font:inherit;border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button.r{background:var(--rd);color:#fff;border-color:var(--rd)}
+input[type=text]{font:inherit;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 9px;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1}
+.meter{height:14px;background:var(--bg);border:1px solid var(--bd);border-radius:7px;overflow:hidden;position:relative}
+.meter i{display:block;height:100%;width:0;background:var(--gr);transition:width .05s}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.set label{display:grid;gap:2px;font-size:13px;color:var(--mu)}
+.verse{display:flex;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--bd)}
+.verse:first-child{border-top:0}.verse input{flex:1}
+.act{display:none;border:2px solid var(--ac);background:var(--sf);border-radius:12px;padding:14px}
+.act.on{display:block}small,.mu{color:var(--mu)}
+#st{font-weight:600;min-height:1.4em}.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+button,input{min-height:42px}button:hover{border-color:var(--ac)}button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--ac) 55%,transparent);outline-offset:2px}button:disabled{opacity:.55;cursor:not-allowed}
+.card{box-shadow:0 2px 10px #00000008}.verse input{flex:1}.meter[role]{height:16px}.set input[type=range]{width:100%;accent-color:var(--ac)}
+@media(max-width:560px){main{padding:12px;gap:10px}.card{padding:12px}.row>*{max-width:100%}#proj{flex-basis:100%}#nch{flex:1}.verse{flex-wrap:wrap}.verse input{flex-basis:100%}#st{flex:1 1 100%}button{padding:8px 10px}}
+textarea{font:inherit;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;width:100%;min-height:45vh;resize:vertical}
+dialog.dl{border:1px solid var(--bd);border-radius:14px;background:var(--sf);color:var(--tx);width:min(760px,94vw);padding:16px}dialog.dl::backdrop{background:#0008}
+#txInfo{min-width:0;overflow-wrap:anywhere}
+.tp{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;--tpf:34px}.tp[hidden]{display:none}
+.tp-top{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--bd);background:var(--sf)}
+.tp-top button,.tp-top select,.tp-top input{min-height:36px;padding:4px 10px;font:inherit}.tp-top select{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px}
+.tp-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#tpGo{width:5.2em;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px}
+.tp-view{flex:1;position:relative;overflow:hidden;transition:box-shadow .2s}.tp.rec .tp-view{box-shadow:inset 0 0 0 4px var(--rd)}
+.tp-text{position:absolute;left:0;right:0;top:0;margin:auto;max-width:min(36em,94vw);padding:0 3vw 60vh;font:var(--tpf)/1.5 Georgia,"Times New Roman",serif;will-change:transform}
+.tp-v{padding:.2em 0 .3em;opacity:.36;transition:opacity .25s;cursor:pointer}.tp-v.cur{opacity:1}.tp-v p{margin:0;white-space:pre-line}
+.tp-n{font:700 .5em system-ui,sans-serif;color:var(--mu);margin-right:.45em;vertical-align:.3em}.tp-v.done .tp-n{color:var(--gr)}.tp-v.done .tp-n::after{content:" ✓"}
+.tp-h{font:700 .55em system-ui,sans-serif;color:var(--mu);letter-spacing:.04em;margin:.6em 0 .15em}.tp-t p{font-weight:700}
+.tp-line{position:absolute;left:0;right:0;top:33%;border-top:2px dashed color-mix(in srgb,var(--ac) 40%,transparent);pointer-events:none}
+.tp.m-verse .tp-view{overflow:auto}.tp.m-verse .tp-text{position:relative;transform:none!important;padding-top:6vh;padding-bottom:4vh}.tp.m-verse .tp-line{display:none}
+.tp.m-verse .tp-v{display:none;cursor:default}.tp.m-verse .tp-v.cur{display:block}.tp.m-verse .tp-v.nx{display:block;opacity:.32;font-size:.6em;margin-top:1.3em;padding-top:.7em;border-top:1px solid var(--bd)}
+.tp-count{position:absolute;right:18px;top:12px;font:800 46px/1 system-ui,sans-serif;color:var(--ac)}
+.tp-bar{border-top:1px solid var(--bd);background:var(--sf);padding:6px 10px;display:grid;gap:6px}
+.tp-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tp-row label{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--mu)}.tp-row input[type=range]{accent-color:var(--ac);width:120px}
+.tp [data-m]{display:none}.tp.m-verse [data-m~=verse],.tp.m-scroll [data-m~=scroll],.tp.m-audio [data-m~=audio]{display:inline-flex}
+.tp-rec{min-width:10.5em}.tp-nav{font-size:20px;min-width:48px}.tp-st{flex:1;min-width:9em;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-meter{width:90px;height:8px;border-radius:4px;background:var(--bg);border:1px solid var(--bd);overflow:hidden}.tp-meter i{display:block;height:100%;width:0;background:var(--gr)}
+.tp-act{border:2px solid var(--ac);border-radius:10px;padding:8px}.tp-act[hidden],.tp-keys[hidden]{display:none}.tp-keys{font-size:13px;color:var(--mu)}.tp-keys kbd{border:1px solid var(--bd);border-radius:4px;padding:0 4px;font:inherit}
+.tp-row input[type=checkbox]{min-height:0}
+@media(max-width:560px){.tp{--tpf:26px}.tp-meter{display:none}.tp-rec{min-width:7em;flex:1}.tp-title{display:none}.tp-top{gap:4px;padding:6px}.tp-top select{flex:1;min-width:0}.tp-top button{padding:4px 8px}#tpGo{width:3.6em}.tp-st{flex-basis:100%;order:9}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+</style></head><body><main>
+<div class="row"><h1 class="grow">🎙️ Mini-Studio</h1><button id="th" type="button" aria-label="Changer le thème">☀︎/☾</button></div>
+
+<div class="card"><h2>Projet</h2><div class="row">
+<label class="sr" for="proj">Nom du projet</label><input type="text" id="proj" value="Mon projet" class="grow" maxlength="120">
+<label class="sr" for="nch">Nom du nouveau chapitre</label><input type="text" id="nch" placeholder="Nouveau chapitre…" maxlength="120"><button id="addc" type="button">+ Chapitre</button><button id="backup" type="button">⬇ Sauvegarder le projet</button><button id="restore" type="button">⬆ Importer</button><input id="filein" type="file" accept="application/json,.json" hidden></div>
+<div class="row" id="chs" style="margin-top:8px"></div></div>
+
+<div class="card"><h2>Texte à lire</h2>
+<div class="row"><span id="txInfo" class="grow mu">Aucun texte.</span><button class="p" id="txOpen" type="button" hidden>📖 Ouvrir le lecteur</button></div>
+<div class="row" style="margin-top:8px"><button id="txPaste" type="button">📋 Coller le texte</button><button id="txFile" type="button">📂 Ouvrir un fichier</button><button id="txSite" type="button">🌐 Texte français du site</button><input id="txIn" type="file" accept=".txt,.md,.docx,text/plain" hidden></div></div>
+
+<div class="card"><h2>Studio — <span id="cur"></span></h2>
+<div class="row"><button class="r" id="rec" type="button">● Enregistrer</button><span id="st" class="mu" role="status" aria-live="polite">Prêt</span><button id="vc" type="button">🎤 Commande vocale</button><button id="cal" type="button">⚙ Calibrer le bruit</button>
+<span class="grow"></span><small id="db">-∞ dBFS</small></div>
+<div class="meter" style="margin:10px 0" role="meter" aria-label="Niveau sonore du micro" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="mt"></i></div>
+<div class="act" id="act"><b>Prise terminée</b> <span id="dur" class="mu"></span>
+<div class="row" style="margin-top:8px"><button class="p" id="keep">✔ Enregistrer</button><button id="play">▶ Écouter</button><button id="redo">↺ Refaire</button></div></div></div>
+
+<div class="card"><h2>Traitement audio (local)</h2><div class="set">
+<label><span>Réduction de bruit navigateur <input type="checkbox" id="ns" checked> <small>(suppression + écho ; appliqué à la prochaine ouverture du micro)</small></span></label>
+<label>Filtre passe-haut : <b id="v1">80</b> Hz<input type="range" id="hp" min="20" max="250" value="80"></label>
+<label>Noise gate (seuil) : <b id="v2">-50</b> dB<input type="range" id="gt" min="-80" max="-20" value="-50"></label>
+<label>Compresseur : <b id="v3">3</b>:1<input type="range" id="cp" min="1" max="8" step=".5" value="3"></label>
+<label>Limiter plafond : <b id="v4">-1</b> dBFS<input type="range" id="lm" min="-6" max="-0.1" step=".1" value="-1"></label>
+<label>Gain d'entrée : <b id="v5">0</b> dB<input type="range" id="gn" min="-12" max="24" value="0"></label>
+<label>Silence de fin : <b id="v6">1.5</b> s<input type="range" id="sl" min=".8" max="4" step=".1" value="1.5"></label>
+</div><small class="mu">Chaîne : micro → passe-haut → gain → noise gate lissé → compresseur → limiter brickwall → WAV 24 bits.</small></div>
+
+<div class="card"><h2>Prises</h2><div id="vs" aria-live="polite"></div>
+<div class="row" style="margin-top:10px"><button id="asm">⬇ Chapitre assemblé (WAV)</button><button id="all">⬇ Toutes les prises</button><button id="amp3">⬇ Chapitre MP3 320k</button></div>
+<small class="mu">Sauvegarde automatique dans ce navigateur (IndexedDB). Utilisez « Sauvegarder le projet » pour créer une copie JSON transportable. Les données du navigateur peuvent être effacées : conservez aussi des exports WAV.</small></div>
+</main>
+<dialog id="txDlg" class="dl"><form method="dialog"><h2>Coller le texte numéroté</h2><p class="mu" style="margin:0 0 8px">Première ligne : le titre (KACOU 183 : …), puis les versets 1, 2, 3… Mêmes règles que DEC DOCX et PDF Studio.</p>
+<textarea id="txArea" spellcheck="false" placeholder="KACOU 183 : TITRE&#10;1 Premier verset…&#10;2 Deuxième verset…"></textarea>
+<div class="row" style="margin-top:10px;justify-content:flex-end"><button value="cancel" type="submit">Annuler</button><button class="p" id="txOk" value="ok" type="submit">Charger le texte</button></div></form></dialog>
+<dialog id="kcDlg" class="dl" style="width:min(420px,94vw)"><form method="dialog"><h2>Texte français du site</h2><label class="mu" for="kcNum">Numéro de la prédication (Kacou N)</label>
+<div class="row" style="margin-top:6px"><input type="text" inputmode="numeric" id="kcNum" class="grow" placeholder="183" autocomplete="off"><button value="cancel" type="submit">Annuler</button><button class="p" value="ok" type="submit">Charger</button></div></form></dialog>
+<section id="tp" class="tp m-verse" hidden aria-label="Lecteur du texte">
+<div class="tp-top"><b id="tpTitle" class="tp-title"></b>
+<label class="sr" for="tpMode">Mode de lecture</label><select id="tpMode"><option value="verse">Verset par verset</option><option value="scroll">Défilement</option><option value="audio">Calé sur l’audio français</option></select>
+<label class="sr" for="tpGo">Aller au verset</label><input id="tpGo" type="text" inputmode="numeric" placeholder="Verset" title="Aller au verset n°">
+<button id="tpSm" type="button" aria-label="Texte plus petit">A−</button><button id="tpLg" type="button" aria-label="Texte plus grand">A+</button><button id="tpHelp" type="button" aria-label="Raccourcis clavier">?</button><button id="tpX" type="button" aria-label="Fermer le lecteur">✕</button></div>
+<div class="tp-view" id="tpView"><div class="tp-line" aria-hidden="true"></div><div id="tpText" class="tp-text"></div><div id="tpCount" class="tp-count" aria-live="assertive" hidden></div></div>
+<div class="tp-bar">
+<div class="tp-act" id="tpAct" hidden><div class="tp-row"><b id="tpActInfo" class="grow"></b><button class="p" id="tpSplit" type="button">✂ Garder par verset</button><button id="tpWhole" type="button">✔ Une seule prise</button><button id="tpHear" type="button">▶ Écouter</button><button id="tpDrop" type="button">✕ Jeter</button></div></div>
+<div class="tp-row"><button class="tp-nav" id="tpPrev" type="button" aria-label="Verset précédent">‹</button><button class="r tp-rec" id="tpRec" type="button">● Enregistrer</button><button class="tp-nav" id="tpNext" type="button" aria-label="Verset suivant">›</button>
+<button id="tpPlay" type="button" data-m="verse" title="Écouter la prise de ce verset (P)">▶ Prise</button><button id="tpRun" type="button" data-m="scroll audio" title="Faire défiler sans enregistrer (P)">⏯ Défiler</button>
+<span id="tpSt" class="tp-st" role="status" aria-live="polite"></span><span class="tp-meter" aria-hidden="true"><i id="tpMt"></i></span></div>
+<div class="tp-row"><label data-m="verse" title="Après chaque verset, l’enregistrement du suivant démarre seul"><input type="checkbox" id="tpChain"> Enchaîner les versets</label>
+<label data-m="verse" class="mu">Fin de prise après <b id="tpSlV"></b> s de silence</label>
+<label data-m="scroll">Vitesse <input type="range" id="tpWpm" min="50" max="240" step="5"> <b id="tpWpmV"></b> mots/min</label>
+<label data-m="scroll" title="Le texte s’arrête quand vous vous taisez et repart quand vous lisez"><input type="checkbox" id="tpFollow"> Suit ma voix</label>
+<label data-m="audio">Vitesse <input type="range" id="tpRate" min="0.6" max="1.5" step="0.05"> ×<b id="tpRateV"></b></label>
+<label data-m="audio" title="Lit la prédication française en même temps (au casque, sinon le micro l’enregistre)"><input type="checkbox" id="tpListen"> Écouter le français (casque)</label>
+<span id="tpFr" class="mu" data-m="audio" style="font-size:13px"></span></div>
+<div class="tp-keys" id="tpKeys" hidden><kbd>Espace</kbd> enregistrer / arrêter · <kbd>→</kbd> <kbd>↓</kbd> <kbd>Page suiv.</kbd> verset suivant · <kbd>←</kbd> <kbd>↑</kbd> verset précédent · <kbd>R</kbd> refaire · <kbd>P</kbd> écouter la prise / pause du défilement · <kbd>+</kbd> <kbd>−</kbd> vitesse · <kbd>Échap</kbd> annuler la prise ou fermer. Un pédalier « page suivante » fonctionne aussi. Cliquez un verset pour y aller.</div>
+</div></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const S={chs:[{name:"Chapitre 01",v:[]}],ci:0,rec:false,take:null,ctx:null};
+const SR=48000;
+try{const t=localStorage.getItem("ministudio-theme");if(t)document.documentElement.dataset.theme=t}catch(_){}
+$("th").onclick=()=>{const r=document.documentElement,t=r.dataset.theme==="dark"?"light":"dark";r.dataset.theme=t;try{localStorage.setItem("ministudio-theme",t)}catch(_){}};
+[["hp","v1"],["gt","v2"],["cp","v3"],["lm","v4"],["gn","v5"],["sl","v6"]].forEach(([a,b])=>$(a).oninput=()=>{$(b).textContent=$(a).value;apply()});
+const P=()=>({hp:+$("hp").value,gt:+$("gt").value,cp:+$("cp").value,lm:+$("lm").value,gn:+$("gn").value,sl:+$("sl").value});
+const dB=x=>20*Math.log10(Math.max(x,1e-6)),lin=d=>Math.pow(10,d/20);
+let hpf,gainN,comp,proc,stream,src,chunks,speech,silentFor,gate=0,lg=1,total;
+
+function render(){
+ if(!S.chs.length)S.chs=[{name:"Chapitre 01",v:[]}];S.ci=Math.max(0,Math.min(S.ci,S.chs.length-1));save();const c=S.chs[S.ci];$("cur").textContent=c.name;
+ $("chs").innerHTML="";S.chs.forEach((x,i)=>{const b=document.createElement("button");b.textContent=x.name;if(i===S.ci)b.className="p";b.onclick=()=>{S.ci=i;render()};$("chs").appendChild(b)});
+ const box=$("vs");box.innerHTML="";if(!c.v.length)box.innerHTML='<span class="mu">Aucune prise. Appuyez sur Enregistrer.</span>';
+ c.v.forEach((v,i)=>{const d=document.createElement("div");d.className="verse";
+  const n=document.createElement("input");n.type="text";n.value=v.name;n.oninput=()=>{v.name=n.value;save()};
+  const mk=(t,f)=>{const b=document.createElement("button");b.textContent=t;b.onclick=f;return b};
+  const du=document.createElement("small");du.textContent=(v.s.length/SR).toFixed(1)+"s";
+  d.append(n,du,mk("▶",()=>playS(v.s)),mk("⬇",()=>dl(wav(v.s),v.name+".wav")),mk("✕",()=>{c.v.splice(i,1);render()}));box.appendChild(d)});
+ if(window.tpSync)window.tpSync();
+}
+$("addc").onclick=()=>{const n=$("nch").value.trim()||"Chapitre "+String(S.chs.length+1).padStart(2,"0");S.chs.push({name:n,v:[]});S.ci=S.chs.length-1;$("nch").value="";render()};
+
+function wav(s){const n=s.length,b=new ArrayBuffer(44+n*3),v=new DataView(b),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,"RIFF");v.setUint32(4,36+n*3,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*3,true);v.setUint16(32,3,true);v.setUint16(34,24,true);w(36,"data");v.setUint32(40,n*3,true);
+ for(let i=0,o=44;i<n;i++,o+=3){let x=Math.max(-1,Math.min(1,s[i]));x=Math.round(x*8388607);v.setUint8(o,x&255);v.setUint8(o+1,(x>>8)&255);v.setUint8(o+2,(x>>16)&255)}
+ return new Blob([b],{type:"audio/wav"})}
+function dl(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=safeName(name);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+function cat(arr){let n=arr.reduce((a,x)=>a+x.length,0),o=new Float32Array(n),p=0;arr.forEach(x=>{o.set(x,p);p+=x.length});return o}
+async function playS(s){try{if(!s||!s.length)return;const c=S.ctx||new AudioContext({sampleRate:SR});if(c.state!=="running")await c.resume();const b=c.createBuffer(1,s.length,SR);b.copyToChannel(s,0);const n=c.createBufferSource();n.buffer=b;n.connect(c.destination);n.start()}catch(e){$("st").textContent="Lecture impossible : "+e.message}}
+$("asm").onclick=()=>{const c=S.chs[S.ci];if(!c.v.length)return;const gap=new Float32Array(SR*.6),a=[];c.v.forEach(v=>{a.push(v.s,gap)});dl(wav(cat(a)),c.name+" (complet).wav")};
+$("all").onclick=()=>{S.chs[S.ci].v.forEach((v,i)=>setTimeout(()=>dl(wav(v.s),v.name+".wav"),i*400))};
+
+function apply(){if(!hpf)return;const p=P();hpf.frequency.value=p.hp;gainN.gain.value=lin(p.gn);comp.ratio.value=p.cp}
+async function init(){
+ if(S.ctx)return;
+ if(!navigator.mediaDevices?.getUserMedia)throw new Error("Microphone indisponible. Ouvrez cette page dans un navigateur compatible via HTTPS ou localhost.");
+ const audio={channelCount:{ideal:1},noiseSuppression:$("ns").checked,echoCancellation:$("ns").checked,autoGainControl:false};
+ try{stream=await navigator.mediaDevices.getUserMedia({audio})}catch(e){if(e.name==="NotFoundError"||e.name==="NotAllowedError")throw e;stream=await navigator.mediaDevices.getUserMedia({audio:true})}
+ const ctx=S.ctx=new AudioContext({sampleRate:SR,latencyHint:"interactive"});
+ src=ctx.createMediaStreamSource(stream);
+ hpf=ctx.createBiquadFilter();hpf.type="highpass";hpf.Q.value=.707;
+ gainN=ctx.createGain();
+ comp=ctx.createDynamicsCompressor();comp.threshold.value=-24;comp.knee.value=12;comp.attack.value=.01;comp.release.value=.2;
+ proc=ctx.createScriptProcessor(2048,1,1);
+ // gate + comp ordre : gate dans proc, puis limiter. Compresseur placé avant proc.
+ src.connect(hpf);hpf.connect(gainN);gainN.connect(comp);comp.connect(proc);
+ const mute=ctx.createGain();mute.gain.value=0;proc.connect(mute);mute.connect(ctx.destination);
+ proc.onaudioprocess=e=>{
+  if(!proc)return;
+  const i=e.inputBuffer.getChannelData(0),o=e.outputBuffer.getChannelData(0),p=P(),th=lin(p.gt),ceil=lin(p.lm);
+  const at=1-Math.exp(-1/(SR*.005)),rl=1-Math.exp(-1/(SR*.15)),la=1-Math.exp(-1/(SR*.0005)),lr=1-Math.exp(-1/(SR*.08));
+  let pk=0,sum=0,env=proc.env||0;
+  for(let k=0;k<i.length;k++){
+   let x=i[k];const a=Math.abs(x);env=a>env?env+(a-env)*.3:env+(a-env)*.0005;
+   const tg=env>th?1:0;gate+=(tg-gate)*(tg>gate?at:rl);x*=gate;
+   const need=Math.abs(x)*lg>ceil?ceil/Math.max(Math.abs(x),1e-9):1;
+   const t=Math.min(1,need);lg+=(t-lg)*(t<lg?la:lr);
+   x*=lg;if(x>ceil)x=ceil;else if(x<-ceil)x=-ceil;
+   o[k]=x;const ax=Math.abs(x);if(ax>pk)pk=ax;sum+=x*x}
+  proc.env=env;
+  const rms=Math.sqrt(sum/i.length);meter(pk);S.level=rms;if(rms>th*.7)S.voiceAt=performance.now();
+  if(S.rec){chunks.push(Float32Array.from(o));total+=o.length;
+   if(rms>th*.7){speech=true;silentFor=0}else if(speech)silentFor+=i.length/SR;
+   if(speech&&silentFor>=P().sl&&!S.noAutoStop)stop(true);
+   $("st").textContent="● Enregistrement… "+(total/SR).toFixed(1)+"s"+(speech?"":" (en attente de voix)")}
+ };
+ apply();
+}
+function meter(pk){const d=dB(pk),pct=Math.max(0,Math.min(100,(d+60)/60*100));$("db").textContent=(pk<1e-5?"-∞":d.toFixed(1))+" dBFS";const m=$("mt");m.style.width=pct+"%";m.style.background=d>-2?"var(--rd)":d>-9?"var(--or)":"var(--gr)";m.parentElement.setAttribute("aria-valuenow",String(Math.round(pct)))}
+
+async function startRec(){
+ if(S.rec)return true;
+ try{await init()}catch(e){$("st").textContent="Micro refusé ou indisponible : "+e.message;return false}
+ if(S.ctx.state!=="running")await S.ctx.resume();
+ chunks=[];total=0;speech=false;silentFor=0;S.take=null;$("act").classList.remove("on");
+ S.rec=true;$("rec").textContent="■ Arrêter";return true}
+$("rec").onclick=()=>S.rec?stop(false):startRec();
+function stop(auto){
+ if(!S.rec)return;S.rec=false;$("rec").textContent="● Enregistrer";
+ let s=cat(chunks);const cut=Math.max(0,s.length-Math.floor(Math.max(0,silentFor-.35)*SR));s=s.slice(0,cut||s.length);
+ // fondu d'entrée/sortie 10 ms
+ const f=Math.floor(SR*.01);for(let i=0;i<f&&i<s.length;i++){s[i]*=i/f;s[s.length-1-i]*=i/f}
+ S.take=s;$("dur").textContent=(s.length/SR).toFixed(1)+" s";
+ if(S.onTake&&S.onTake(s,auto)){if(!S.holdMic)releaseMic();return}
+ $("st").textContent="Terminé";$("act").classList.add("on");if(!S.holdMic)releaseMic()}
+function releaseMic(){const c=S.ctx,t=stream;stream=null;S.ctx=null;src=hpf=gainN=comp=proc=null;gate=0;lg=1;if(t)t.getTracks().forEach(x=>x.stop());if(c&&c.state!=="closed")c.close().catch(()=>{});meter(0)}
+$("keep").onclick=()=>{if(!S.take)return;const c=S.chs[S.ci];c.v.push({name:c.name+" - Verset "+String(c.v.length+1).padStart(3,"0"),s:S.take});S.take=null;$("act").classList.remove("on");$("st").textContent="Enregistré. Prêt pour le suivant.";render()};
+$("play").onclick=()=>S.take&&playS(S.take);
+$("redo").onclick=()=>{S.take=null;$("act").classList.remove("on");$("st").textContent="Prêt"};
+let ready=false,dbPromise;
+function idb(){if(!window.indexedDB)return Promise.reject(new Error("IndexedDB indisponible"));if(!dbPromise)dbPromise=new Promise((res,rej)=>{const r=indexedDB.open("ministudio",1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("s"))r.result.createObjectStore("s")};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return dbPromise}
+async function save(){if(!ready)return;try{const d=await idb();await new Promise((res,rej)=>{const q=d.transaction("s","readwrite").objectStore("s").put({proj:$("proj").value,chs:S.chs,ci:S.ci},"state");q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}catch(e){$("st").textContent="Sauvegarde navigateur indisponible. Exportez le projet JSON."}}
+async function load(){try{const d=await idb();const r=await new Promise((res,rej)=>{const q=d.transaction("s").objectStore("s").get("state");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});if(r&&Array.isArray(r.chs)){S.chs=r.chs;S.ci=Number.isInteger(r.ci)?r.ci:0;$("proj").value=r.proj||"Mon projet"}}catch(e){$("st").textContent="Stockage local indisponible : utilisez l’export JSON."}ready=true;render()}
+$("proj").oninput=save;
+function safeName(s){return(String(s||"Mini-Studio").replace(/[\\/:*?"<>|\u0000-\u001f]/g,"-").trim().slice(0,100)||"Mini-Studio")}
+$("backup").onclick=()=>{try{const data={format:"mini-studio",version:1,exportedAt:new Date().toISOString(),proj:$("proj").value,chs:S.chs.map(c=>({name:c.name,text:c.text,v:c.v.map(v=>({name:v.name,n:v.n,s:Array.from(v.s)}))})),ci:S.ci};dl(new Blob([JSON.stringify(data)],{type:"application/json"}),safeName(data.proj)+".json");$("st").textContent="Copie JSON du projet téléchargée."}catch(e){$("st").textContent="Export impossible : "+e.message}};
+$("restore").onclick=()=>$("filein").click();
+$("filein").onchange=async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{if(f.size>100*1024*1024)throw new Error("Fichier trop volumineux (100 Mo maximum).");const x=JSON.parse(await f.text());if(x.format!=="mini-studio"||!Array.isArray(x.chs)||!x.chs.length||!x.chs.every(c=>typeof c.name==="string"&&Array.isArray(c.v)&&c.v.every(v=>typeof v.name==="string"&&Array.isArray(v.s))))throw new Error("Ce fichier n’est pas une sauvegarde Mini-Studio valide.");S.chs=x.chs.map(c=>({name:c.name.slice(0,120),text:c.text&&typeof c.text.title==="string"&&Array.isArray(c.text.items)?c.text:undefined,v:c.v.map(v=>({name:v.name.slice(0,160),n:Number.isInteger(v.n)?v.n:undefined,s:Float32Array.from(v.s)}))}));S.ci=Math.max(0,Math.min(Number(x.ci)||0,S.chs.length-1));$("proj").value=String(x.proj||"Projet importé").slice(0,120);ready=true;render();await save();$("st").textContent="Projet importé et sauvegardé dans ce navigateur."}catch(err){$("st").textContent="Import impossible : "+err.message}};
+function mp3(s){if(!window.lamejs)return null;const e=new lamejs.Mp3Encoder(1,SR,320),q=new Int16Array(s.length);for(let i=0;i<s.length;i++)q[i]=Math.max(-1,Math.min(1,s[i]))*32767;const o=[];for(let i=0;i<q.length;i+=1152){const b=e.encodeBuffer(q.subarray(i,i+1152));if(b.length)o.push(b)}const f=e.flush();if(f.length)o.push(f);return new Blob(o,{type:"audio/mpeg"})}
+$("amp3").onclick=()=>{const c=S.chs[S.ci];if(!c.v.length)return;const g=new Float32Array(SR*.6),a=[];c.v.forEach(v=>a.push(v.s,g));const b=mp3(cat(a));if(b)dl(b,c.name+" (complet).mp3");else $("st").textContent="Encodeur MP3 indisponible (hors ligne ?)"};
+async function calib(){try{await init()}catch(e){$("st").textContent="Micro indisponible : "+e.message;return}
+ if(S.ctx.state!=="running")await S.ctx.resume();$("st").textContent="Silence svp : mesure du bruit (2 s)…";
+ let mx=0;const iv=setInterval(()=>{mx=Math.max(mx,proc.env||0)},40);
+ setTimeout(()=>{clearInterval(iv);const d=Math.max(-80,Math.min(-20,Math.round(dB(mx)+6)));$("gt").value=d;$("v2").textContent=d;$("st").textContent="Seuil du gate réglé à "+d+" dB";releaseMic()},2000)}
+$("cal").onclick=calib;
+const NUM={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10};
+function num(t){const m=t.match(/\d+/);if(m)return+m[0];for(const k in NUM)if(new RegExp("\\b"+k+"\\b").test(t))return NUM[k];return null}
+function goCh(n){const name="Chapitre "+String(n).padStart(2,"0");let i=S.chs.findIndex(c=>c.name===name);if(i<0){S.chs.push({name,v:[]});i=S.chs.length-1}S.ci=i;render()}
+function cmd(t){const m=t.match(/chapitre (.+)/);
+ if(/enregistr|commence|lance/.test(t)&&m&&num(m[1])&&!S.rec){goCh(num(m[1]));$("rec").click();return}
+ if(/arr[êe]te|stop/.test(t)&&S.rec)stop(false);
+ else if(/refais|refaire|recommence/.test(t)&&S.take)$("redo").click();
+ else if(/enregistre|garde|valide|continue|suivant/.test(t)&&S.take)$("keep").click();
+ else if(/commence|enregistre|lance/.test(t)&&!S.rec&&!S.take)$("rec").click()}
+let rc=null;
+$("vc").onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){$("st").textContent="Commandes vocales : utilisez Chrome ou Edge";return}
+ if(rc){const r=rc;rc=null;r.stop();$("vc").textContent="🎤 Commande vocale";return}
+ rc=new R();rc.lang="fr-FR";rc.continuous=true;
+ rc.onresult=e=>cmd(e.results[e.results.length-1][0].transcript.toLowerCase());
+ rc.onend=()=>{if(rc)try{rc.start()}catch(_){}};rc.start();$("vc").textContent="🎤 À l'écoute (couper)"};
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+render();load();
+</script>
+<script type="module" src="prompter.js"></script></body></html>

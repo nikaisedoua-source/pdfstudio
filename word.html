@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF Studio · Word</title>
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="word.css?v=1.1.0">
+<link rel="stylesheet" href="word.css?v=1.3.0">
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<script type="module" src="word.js?v=1.1.0"></script>
+<script type="module" src="word.js?v=1.3.2"></script>
 </head>
 <body>
 <header class="topbar">
@@ -16,48 +16,43 @@
 </header>
 
 <main>
-  <!-- L'éditeur complet : toutes les fonctions de PDF Studio, sans en retirer aucune -->
-  <section class="studio" aria-labelledby="studioTitle">
-    <svg class="studio-art" viewBox="0 0 260 96" aria-hidden="true">
-      <defs>
-        <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#ff794d"/><stop offset="1" stop-color="#f25d2e"/></linearGradient>
-      </defs>
-      <g class="sheet sheet-word" transform="translate(18 14)">
-        <rect width="62" height="76" rx="5" fill="#fff"/>
-        <rect x="9" y="10" width="30" height="5" rx="2.5" fill="#5d8df7"/>
-        <rect x="9" y="22" width="44" height="3" rx="1.5" fill="#c9d2de"/>
-        <rect x="9" y="30" width="40" height="3" rx="1.5" fill="#c9d2de"/>
-        <rect x="9" y="38" width="44" height="3" rx="1.5" fill="#c9d2de"/>
-        <rect x="9" y="46" width="28" height="3" rx="1.5" fill="#c9d2de"/>
-        <text x="31" y="68" text-anchor="middle" font-family="Carlito, sans-serif" font-weight="700" font-size="10" fill="#5d8df7">WORD</text>
-      </g>
-      <path class="flow" d="M90 52 C 112 30, 148 30, 170 52" fill="none" stroke="url(#g1)" stroke-width="2.5" stroke-dasharray="5 6" stroke-linecap="round"/>
-      <path class="flow back" d="M170 62 C 148 82, 112 82, 90 62" fill="none" stroke="#5d8df7" stroke-width="2" stroke-dasharray="4 6" stroke-linecap="round" opacity=".7"/>
-      <g class="sheet sheet-pdf" transform="translate(180 14)">
-        <rect width="62" height="76" rx="5" fill="#fff"/>
-        <rect x="0" y="0" width="62" height="76" rx="5" fill="none" stroke="#ff794d" stroke-width="1.5"/>
-        <rect x="9" y="10" width="44" height="26" rx="3" fill="#ffe3d8"/>
-        <path d="M14 32 l10 -10 7 7 5 -5 11 8" fill="none" stroke="#ff794d" stroke-width="2" stroke-linejoin="round"/>
-        <rect x="9" y="42" width="44" height="3" rx="1.5" fill="#c9d2de"/>
-        <rect x="9" y="50" width="36" height="3" rx="1.5" fill="#c9d2de"/>
-        <text x="31" y="68" text-anchor="middle" font-family="Carlito, sans-serif" font-weight="700" font-size="10" fill="#f25d2e">PDF</text>
-      </g>
-      <circle class="spark" cx="130" cy="28" r="2.5" fill="#ff794d"/>
-    </svg>
-    <h1 id="studioTitle">L’éditeur complet, sans quitter Word</h1>
-    <p>Texte, images, retouche OCR, pages, formulaires, métadonnées, export et recueil de prédications : tout PDF Studio s’ouvre ici.</p>
-    <div class="studio-actions">
-      <button id="openDoc" class="primary" type="button">Modifier ce document en PDF</button>
-      <button id="openStudio" type="button">Ouvrir un PDF</button>
-    </div>
-    <button id="openGuide" class="guide-link" type="button">Guide : chaque fonction expliquée</button>
+  <!-- Les deux actions principales, visibles dès l'ouverture du panneau -->
+  <h2 class="group-title">Éditeur PDF Studio</h2>
+  <section class="main-actions" aria-label="Éditeur PDF Studio">
+    <button id="openDoc" class="action primary" type="button">
+      <span class="action-icon" aria-hidden="true">W→</span>
+      <span><strong>Modifier ce document en PDF</strong><small>Ouvre ce document Word dans l’éditeur complet</small></span>
+    </button>
+    <button id="openStudio" class="action" type="button">
+      <span class="action-icon" aria-hidden="true">PDF</span>
+      <span><strong>Ouvrir un PDF</strong><small>Texte, images, OCR, pages, formulaires, export, recueil</small></span>
+    </button>
   </section>
 
+  <!-- Fichier rendu par PDF Studio (export, recueil) -->
+  <section class="handoff" id="handoff" hidden aria-live="polite">
+    <div class="handoff-head"><span class="file-dot"></span><strong id="handoffName">document.pdf</strong><button id="handoffClose" class="ghost" type="button" aria-label="Fermer">×</button></div>
+    <p id="handoffText">Ce fichier vient de PDF Studio.</p>
+    <div class="row" id="handoffActions"></div>
+  </section>
+
+  <div class="progress" id="progress" hidden><div class="bar"><span id="progressBar"></span></div><span id="progressText">…</span></div>
+  <p class="status" id="status" role="status"></p>
   <h2 class="group-title">Raccourcis Word</h2>
 
+  <!-- Brochure d'impression à partir du texte du document -->
+  <details class="tool" id="toolBrochure" name="outil">
+    <summary><span class="tool-icon">▤</span><span><strong>Brochure d’impression</strong><small>Livret A5 plié, à partir du texte de ce document</small></span></summary>
+    <div class="tool-body">
+      <p class="tool-note">Colle la prédication dans Word (titre « KACOU … : … » puis paragraphes numérotés). PDF Studio la met en page, ajoute contacts et liste des titres, et prépare le livret à imprimer.</p>
+      <button id="brochureDoc" class="primary wide" type="button" disabled>Préparer la brochure de ce document</button>
+      <small class="tool-hint">Si tu as sélectionné un passage, seule la sélection est utilisée.</small>
+    </div>
+  </details>
+
   <!-- PDF → Word -->
-  <details class="tool" id="toolPdf" open>
-    <summary><span class="tool-icon">⇣</span><span><strong>Mettre un PDF dans Word</strong><small>Texte modifiable ou image des pages</small></span></summary>
+  <details class="tool" id="toolPdf" name="outil">
+    <summary><span class="tool-icon">⇣</span><span><strong>Mettre un PDF dans Word</strong><small>Mise en page conservée, texte seul ou image des pages</small></span></summary>
     <div class="tool-body">
       <label class="drop" id="pdfDrop">
         <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
@@ -71,8 +66,9 @@
         </label>
       </div>
       <div class="seg" role="radiogroup" aria-label="Forme">
-        <label><input type="radio" name="pdfMode" value="text" checked><span>Texte</span></label>
-        <label><input type="radio" name="pdfMode" value="image"><span>Images</span></label>
+        <label title="Tableaux, colonnes, équations, images et en-têtes conservés"><input type="radio" name="pdfMode" value="layout" checked><span>Mise en page</span></label>
+        <label title="Texte seul, en paragraphes simples"><input type="radio" name="pdfMode" value="text"><span>Texte</span></label>
+        <label title="Chaque page insérée comme une image"><input type="radio" name="pdfMode" value="image"><span>Images</span></label>
       </div>
       <label class="check"><input type="checkbox" id="skipMargins" checked> Ignorer en-têtes et numéros de page</label>
       <button id="pdfInsert" class="primary wide" type="button" disabled>Insérer dans Word</button>
@@ -80,7 +76,7 @@
   </details>
 
   <!-- OCR d'une image du document -->
-  <details class="tool" id="toolOcr">
+  <details class="tool" id="toolOcr" name="outil">
     <summary><span class="tool-icon">Aa</span><span><strong>Lire le texte d’une image</strong><small>Sélectionne une image dans Word</small></span></summary>
     <div class="tool-body">
       <button id="ocrRead" class="wide" type="button">Lire l’image sélectionnée</button>
@@ -92,17 +88,13 @@
     </div>
   </details>
 
-  <!-- Fichier rendu par PDF Studio (export, recueil) -->
-  <section class="handoff" id="handoff" hidden aria-live="polite">
-    <div class="handoff-head"><span class="file-dot"></span><strong id="handoffName">document.pdf</strong><button id="handoffClose" class="ghost" type="button" aria-label="Fermer">×</button></div>
-    <p id="handoffText">Ce fichier vient de PDF Studio.</p>
-    <div class="row" id="handoffActions"></div>
-  </section>
+  <button id="openGuide" class="guide-row" type="button">
+    <span class="tool-icon" aria-hidden="true">?</span>
+    <span><strong>Guide d’utilisation</strong><small>Chaque fonction expliquée pas à pas</small></span>
+  </button>
 
-  <div class="progress" id="progress" hidden><div class="bar"><span id="progressBar"></span></div><span id="progressText">…</span></div>
-  <p class="status" id="status" role="status"></p>
 </main>
 
-<footer><span>PDF Studio · Word · par Decassan Nikaise</span><span>v1.1.0</span></footer>
+<footer><span>PDF Studio · Word · par Decassan Nikaise</span><span>v1.3.0</span></footer>
 </body>
 </html>
