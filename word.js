@@ -304,6 +304,7 @@ function openEditor(pdf) {
         let message;
         try { message = JSON.parse(arg.message); } catch { return; }
         if (message.type === "ready") {
+          try { dialog.messageChild(JSON.stringify({ type: "hello" })); } catch { /* fenêtre fermée */ }
           if (state.pendingPdf) {
             const { bytes, name } = state.pendingPdf;
             state.pendingPdf = null;
