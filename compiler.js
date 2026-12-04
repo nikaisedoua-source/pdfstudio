@@ -126,8 +126,8 @@ function applyBookLanguage() {
   $(".book-footer span").textContent = words.footer;
   generate.textContent = words.action;
   $("#bookSelectionHelp").textContent = localeInput.value === "en-en" ? "Separate chapter numbers with commas; use a hyphen for a range (for example, 1-10, 15, 20)." : localeInput.value === "es-es" ? "Separe los números con comas; use un guion para indicar un intervalo (por ejemplo: 1-10, 15, 20)." : localeInput.value === "pt-pt" ? "Separe os números por vírgulas; use um hífen para indicar um intervalo (por exemplo: 1-10, 15, 20)." : "Séparez les chapitres par des virgules; utilisez un tiret pour un intervalle (ex. 1-10, 15, 20).";
-  $("#bookPrint").textContent = localeInput.value === "en-en" ? "Open print view" : localeInput.value === "es-es" ? "Abrir vista de impresión" : localeInput.value === "pt-pt" ? "Abrir versão para impressão" : "Ouvrir la version PDF";
-  $("#bookDownloadWord").textContent = (LANG_WORDS[localeInput.value] || LANG_WORDS["fr-fr"]).docx;
+  if ($("#bookPrint")) $("#bookPrint").textContent = localeInput.value === "en-en" ? "Open print view" : localeInput.value === "es-es" ? "Abrir vista de impresión" : localeInput.value === "pt-pt" ? "Abrir versão para impressão" : "Ouvrir la version PDF";
+  if ($("#bookDownloadWord")) $("#bookDownloadWord").textContent = (LANG_WORDS[localeInput.value] || LANG_WORDS["fr-fr"]).docx;
   $("#bookPreviewClose").textContent = localeInput.value === "en-en" ? "Back to options" : localeInput.value === "es-es" ? "Volver a las opciones" : localeInput.value === "pt-pt" ? "Voltar às opções" : "Retour aux options";
   [...document.querySelectorAll("#bookDlg .book-fields label")].forEach((field, index) => {
     if (field.firstChild?.nodeType === Node.TEXT_NODE) field.firstChild.nodeValue = words.labels[index];

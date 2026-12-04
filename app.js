@@ -1,4 +1,4 @@
-import { Engine, FAMILIES } from "./engine.js";
+import { Engine, FAMILIES, fontBase } from "./engine.js";
 import { recognize, recognizeLines } from "./ocr.js";
 
 const $ = (s) => document.querySelector(s);
@@ -82,8 +82,8 @@ const pdfDate = (value) => {
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4] || "00"}:${m[5] || "00"}` : (value || "—");
 };
 
-function downloadBytes(bytes, filename) {
-  const href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+function downloadBytes(bytes, filename, type = "application/pdf") {
+  const href = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement("a");
   a.href = href; a.download = filename;
   document.body.append(a); a.click(); a.remove();
@@ -243,6 +243,11 @@ async function handlePdfFile(f) {
   finally { setBusy(false); }
 }
 $("#open").onclick = $("#open2").onclick = async () => handlePdfFile(await pickFile($("#fpdf")));
+// Brochure d'impression : « Relire dans PDF Studio » ouvre les pages A5 préparées.
+window.addEventListener("pdfstudio:open-bytes", (event) => {
+  const { bytes, name } = event.detail || {};
+  if (bytes) handlePdfFile(new File([bytes], name || "document.pdf", { type: "application/pdf" }));
+});
 // Guide de PDF Studio (par Decassan Nikaise) : ouvert seul à la première visite,
 // puis à tout moment avec le bouton « Guide ».
 const GUIDE_SEEN_KEY = "pdfstudio-guide-v1";
@@ -292,6 +297,33 @@ $("#save").onclick = async () => {
     toast("L’export a échoué. Vérifiez l’espace mémoire disponible puis réessayez.");
   } finally {
     setBusy(false);
+  }
+};
+
+// PDF → Word : le document tel qu'il est à l'écran (modifications comprises), mise en page conservée.
+$("#toWord").onclick = async () => {
+  if (!S.count || S.busy) return;
+  setBusy(true, "Conversion en Word…");
+  let doc = null;
+  try {
+    const [{ pdfToDocx }, mupdf] = await Promise.all([import("./pdf-to-word.js"), import("./vendor/mupdf.js")]);
+    doc = mupdf.Document.openDocument(engine.save("fidelity"), "application/pdf");
+    if (doc.needsPassword() && !(engine.password && doc.authenticatePassword(engine.password))) throw new Error("Document protégé par mot de passe.");
+    let warned = 0;
+    const out = await pdfToDocx(doc, {
+      title: cleanBaseName(S.name),
+      onProgress: (done, total) => { $("#toolStatus").textContent = `Conversion en Word… ${Math.round((100 * done) / Math.max(1, total))} %`; },
+      onWarnings: (w) => { warned = w.length; if (w.length) console.warn("PDF → Word", w); },
+    });
+    downloadBytes(out, `${cleanBaseName(S.name)}.docx`, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    toast(`Document Word créé · ${S.count} page${S.count > 1 ? "s" : ""} · ${fmtSize(out.length)}${warned ? " · quelques éléments ont été simplifiés" : ""}.`);
+  } catch (e) {
+    console.error("PDF → Word failed", e);
+    toast(`La conversion en Word a échoué : ${e.message || e}`);
+  } finally {
+    doc?.destroy?.();
+    setBusy(false);
+    $("#toolStatus").textContent = "Prêt à modifier";
   }
 };
 
@@ -371,6 +403,7 @@ const close4 = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1.5);
 
 function updateChrome() {
   $("#save").disabled = !S.count || S.busy;
+  $("#toWord").disabled = !S.count || S.busy;
   $("#open").disabled = S.busy;
   $("#undo").disabled = !S.undo.length || S.busy; $("#redo").disabled = !S.redo.length || S.busy;
   $("#zlabel").textContent = Math.round(S.zoom * 100) + "%";
@@ -406,7 +439,7 @@ function drawOverlay() {
   if (S.tool === "select") {
     for (const u of S.model.units) {
       const d = document.createElement("div"); d.className = "hit"; box(d, u.bbox, 2);
-      d.onclick = (e) => { e.stopPropagation(); S.sel = null; openEditor(u); };
+      d.onclick = (e) => { e.stopPropagation(); S.sel = null; openEditor(u, null, [e.clientX, e.clientY]); };
       ov.append(d);
     }
     for (const im of S.model.images) {
@@ -645,9 +678,75 @@ function mountTextFrame() {
   placeTextFrame();
 }
 
-function openEditor(unit, bg = null) {
+/** Contenu de l'éditeur : le paragraphe avec ses mots en gras ou en italique. */
+function unitHtml(unit) {
+  const base = unit.style.origFont;
+  if (!unit.runs) return esc(unit.paras.join("\n"));
+  return unit.runs.map((p) => p.map((r) => (!r.font || r.font === base) ? esc(r.t)
+    : `<span data-font="${esc(r.font)}" style="font-weight:${r.bold ? 700 : 400};font-style:${r.italic ? "italic" : "normal"}">${esc(r.t)}</span>`).join("")).join("\n");
+}
+
+/** Lit l'éditeur : un tableau de passages {t, bold, italic, fontKey} par paragraphe. */
+function getEditorRuns() {
+  const ta = S.ed?.ta;
+  if (!ta) return [];
+  const st = S.ed.st, paras = [[]];
+  let pendingBreak = false;
+  const newLine = () => { paras.push([]); pendingBreak = false; };
+  const push = (text, el) => {
+    if (!text) return;
+    if (pendingBreak && paras[paras.length - 1].length) newLine();
+    pendingBreak = false;
+    const cs = getComputedStyle(el);
+    const bold = cs.fontWeight === "bold" || Number(cs.fontWeight) >= 600;
+    const italic = cs.fontStyle !== "normal";
+    const holder = el.closest("[data-font]");
+    const fontKey = holder && ta.contains(holder) ? holder.dataset.font : (st.fontKey || null);
+    text.replace(/\u00a0/g, " ").split("\n").forEach((part, i) => {
+      if (i) newLine();
+      if (!part) return;
+      const p = paras[paras.length - 1], last = p[p.length - 1];
+      if (last && last.bold === bold && last.italic === italic && last.fontKey === fontKey) last.t += part;
+      else p.push({ t: part, bold, italic, fontKey });
+    });
+  };
+  const walk = (node) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) push(child.nodeValue, child.parentElement);
+      else if (child.nodeName === "BR") newLine();
+      else if (child.nodeType === 1) {
+        const block = /^(DIV|P|LI|H\d)$/.test(child.nodeName);
+        if (block && paras[paras.length - 1].length) newLine();
+        walk(child);
+        if (block) pendingBreak = true;
+      }
+    }
+  };
+  walk(ta);
+  while (paras.length > 1 && !paras[paras.length - 1].some((r) => r.t.trim())) paras.pop();
+  const last = paras[paras.length - 1];
+  if (last.length) last[last.length - 1].t = last[last.length - 1].t.replace(/\s+$/, "");
+  return paras;
+}
+
+const runsText = (paras) => paras.map((p) => p.map((r) => r.t).join("")).join("\n").replace(/\s+$/, "");
+
+/** Variante (gras, italique) de la même police du document, si elle existe. */
+function siblingFont(name, bold, italic) {
+  if (!name) return null;
+  const base = fontBase(name);
+  return (S.model?.fonts || []).find((f) => fontBase(f.name) === base && Boolean(f.bold) === Boolean(bold) && Boolean(f.italic) === Boolean(italic))?.name ?? null;
+}
+
+/** Vrai si des mots sont sélectionnés dans l'éditeur. */
+function editorSelection() {
+  const ta = S.ed?.ta, sel = window.getSelection();
+  return Boolean(ta && sel && sel.rangeCount && !sel.isCollapsed && ta.contains(sel.anchorNode) && ta.contains(sel.focusNode));
+}
+
+function openEditor(unit, bg = null, at = null) {
   closeEditor();
-  const st = { ...unit.style, align: unit.align };
+  const st = { ...unit.style, align: unit.justify && unit.align === "left" ? "justify" : unit.align };
   st.fontKey = unit.isNew ? (unit.style.fontKey || null) : (unit.style.fontKey || unit.style.origFont || null);
   const baseSize = unit.style.size || 12;
   const basePitch = unit.pitch || baseSize * 1.2;
@@ -662,19 +761,22 @@ function openEditor(unit, bg = null) {
   ta.contentEditable = "true"; ta.spellcheck = true;
   ta.setAttribute("data-placeholder", "Saisissez votre texte…");
   ta.setAttribute("role", "textbox"); ta.setAttribute("aria-multiline", "true");
-  ta.textContent = unit.paras.join("\n");
+  ta.innerHTML = unitHtml(unit);
   S.ed.ta = ta; ov.append(ta);
   styleEditor(); mountTextFrame(); mountTextToolbar(); renderPanel();
   ta.focus();
-  // place cursor at end
-  const range = document.createRange(); const sel = window.getSelection();
-  range.selectNodeContents(ta); range.collapse(false); sel.removeAllRanges(); sel.addRange(range);
+  // curseur à l'endroit cliqué (sinon à la fin)
+  const sel = window.getSelection();
+  let range = at && document.caretRangeFromPoint ? document.caretRangeFromPoint(at[0], at[1]) : null;
+  if (!range || !ta.contains(range.startContainer)) { range = document.createRange(); range.selectNodeContents(ta); range.collapse(false); }
+  sel.removeAllRanges(); sel.addRange(range);
 
   ta.oninput = () => { autosize(); updateCharCount(); };
   ta.onkeydown = (e) => {
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === "Escape") { closeEditor(); renderPanel(); return; }
     if (e.key === "Enter" && mod) { e.preventDefault(); applyEditor(); return; }
+    if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); autosize(); return; }
     // Rich text shortcuts
     if (mod && !e.shiftKey) {
       const k = e.key.toLowerCase();
@@ -724,8 +826,15 @@ function stylePatch(patch, rerender = false) {
 
 function toggleFlag(key, fontReset) {
   const ed = S.ed; if (!ed) return;
+  // Des mots sélectionnés : seuls ces mots passent en gras / italique.
+  if ((key === "bold" || key === "italic") && editorSelection()) {
+    document.execCommand("styleWithCSS", false, true);
+    document.execCommand(key);
+    ed.ta.focus();
+    return;
+  }
   ed.st[key] = !ed.st[key];
-  if (fontReset && ed.st[key]) ed.st.fontKey = null;
+  if (fontReset) ed.st.fontKey = siblingFont(ed.st.fontKey || ed.unit.style?.origFont, ed.st.bold, ed.st.italic);
   stylePatch({}, true);
 }
 
@@ -767,6 +876,7 @@ function mountTextToolbar() {
     <span class="fb-char-count" title="Nombre de caractères">0</span>`;
   ov.append(bar);
   ed.bar = bar;
+  bar.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); }); // garde la sélection
   bar.querySelector(".fb-font").onchange = (e) => applyFont(e.target.value);
   const sz = bar.querySelector(".fb-size");
   sz.oninput = (e) => stylePatch({ size: Math.max(3, Math.min(200, +e.target.value || S.ed.st.size)) });
@@ -881,7 +991,7 @@ function closeEditor() {
 async function applyEditor() {
   const ed = S.ed;
   const { unit, st, bg } = ed;
-  const text = getEditorText(), page = S.page;
+  const runs = getEditorRuns(), text = runsText(runs), page = S.page;
   const rect = edRect();
   const origRect = ed.origRect;
   const opts = {
@@ -890,23 +1000,66 @@ async function applyEditor() {
     pitch: st.size * st.leading,
     fontKey: st.fontKey || null,
     justify: st.align === "justify",
+    runs,
   };
   closeEditor();
-  let result = null;
+  let result = null, reflow = null;
   const ok = await commit(async () => {
     if (bg) {
       engine.fillRect(page, rect, bg.color);
-      if (text.trim()) result = await engine.drawText(page, { x: rect[0] + 1, y: rect[1] + st.size * 0.9, width: Math.max(20, rect[2] - rect[0] - 2), justify: false, ...opts });
+      if (text.trim()) result = await engine.drawRich(page, { x: rect[0] + 1, y: rect[1] + st.size * 0.9, width: Math.max(20, rect[2] - rect[0] - 2), justify: false, ...opts });
     } else if (unit.isNew) {
       const w = Math.max(40, Math.min(rect[2] - rect[0], S.size.w - rect[0] - 5));
-      if (text.trim()) result = await engine.drawText(page, { x: rect[0], y: rect[1] + st.size * 0.85, width: w, ...opts });
+      if (text.trim()) result = await engine.drawRich(page, { x: rect[0], y: rect[1] + st.size * 0.85, width: w, ...opts });
     } else if (!close4(unit.bbox, origRect)) {
       result = await engine.placeText(page, unit, unit.bbox, opts); // déplacé/redimensionné
-    } else result = await engine.replaceText(page, unit, opts);
+    } else {
+      // Le paragraphe change de nombre de lignes : la suite de la colonne monte ou descend.
+      let dy = 0;
+      if (text.trim() && unit.multi && unit.paras.length === 1) {
+        dy = ((await engine.measureText(page, unit, opts)) - (unit.lines?.length || 0)) * opts.pitch;
+      }
+      const flow = dy ? followersOf(unit) : null;
+      if (flow && flow.chain.length && (dy < 0 || flow.bottom + dy <= flow.limit)) {
+        if (dy > 0) for (const v of [...flow.chain].reverse()) await engine.shiftText(page, v, dy);
+        result = await engine.replaceText(page, unit, opts);
+        if (dy < 0) for (const v of flow.chain) await engine.shiftText(page, v, dy);
+        reflow = { moved: flow.chain.length, dy };
+      } else {
+        result = await engine.replaceText(page, unit, opts);
+        if (flow && dy > 0 && (flow.chain.length || unit.bbox[3] + dy > flow.limit)) reflow = { overflow: Math.round(dy / opts.pitch) };
+      }
+    }
   });
   if (!ok) return;
-  if (result?.requested) toast(`Police d'origine sans les glyphes « ${result.missing.join(" ")} » : substitution appliquée.`);
+  if (reflow?.overflow) {
+    const n = reflow.overflow;
+    toast(`Le paragraphe prend ${n} ligne${n > 1 ? "s" : ""} de plus et la page n’a plus de place : il chevauche la suite. Raccourcissez-le, réduisez la taille ou annulez.`);
+  } else if (reflow?.moved) toast(`La suite de la colonne a été ${reflow.dy > 0 ? "descendue" : "remontée"} pour suivre le paragraphe.`);
+  else if (result?.requested) toast(`Police d'origine sans les glyphes « ${result.missing.join(" ")} » : substitution appliquée.`);
   else if (result?.fidelity === "original") toast("Texte réécrit avec la police embarquée du document.");
+}
+
+/**
+ * Paragraphes sous `unit` dans la même colonne, qui se suivent sans grand blanc.
+ * S'arrête au premier élément séparé (numéro de page, image, texte plus petit…) : `limit` est son haut.
+ */
+function followersOf(unit) {
+  const [ux0, , ux1] = unit.bbox;
+  const overlap = (b) => Math.min(ux1, b[2]) - Math.max(ux0, b[0]);
+  const below = [
+    ...S.model.units.filter((v) => v.id !== unit.id).map((v) => ({ v, b: v.bbox })),
+    ...S.model.images.map((im) => ({ img: im, b: im.bbox })),
+  ].filter(({ b }) => overlap(b) > Math.min(ux1 - ux0, b[2] - b[0]) * 0.5 && b[1] >= unit.bbox[3] - 2)
+    .sort((a, b) => a.b[1] - b.b[1]);
+  const chain = []; let bottom = unit.bbox[3], stop = null;
+  for (const e of below) {
+    const separate = e.img || e.b[1] - bottom > unit.pitch * 2.5 || e.v.style.size < unit.style.size * 0.9
+      || /^[\s\-–—.]*\d+[\s\-–—.]*$/.test(e.v.paras.join(" ")) || (e.v.align === "center" && !e.v.multi);
+    if (separate) { stop = e; break; }
+    chain.push(e.v); bottom = e.b[3];
+  }
+  return { chain, bottom, limit: stop ? stop.b[1] - 1 : S.size.h - 12 };
 }
 
 // ---------- panneau de droite ----------
@@ -1114,7 +1267,8 @@ function panelText() {
   const fams = Object.entries(FAMILIES).map(([k, v]) => `<option value="fam:${k}" ${!st.fontKey && st.family === k ? "selected" : ""}>${v.label}</option>`).join("");
   const usingOriginal = Boolean(st.fontKey);
   panel.innerHTML = `<h2>${bg ? "Texte sur l'image" : unit.isNew ? "Nouveau texte" : "Modifier le texte"}</h2>
-  ${unit.mixed ? `<div class="warn">Cette ligne mélange plusieurs styles (gras, couleurs…). Ils seront unifiés en un seul style.</div>` : ""}
+  ${unit.mixed ? `<div class="warn">Cette ligne mélange des tailles ou des couleurs différentes. Elles seront unifiées.</div>` : ""}
+  ${!bg ? `<div class="note">Pour mettre des mots en gras ou en italique, sélectionnez-les puis G ou I. Sans sélection, G et I s'appliquent à tout le texte.</div>` : ""}
   <label>Police</label><select id="pf"><optgroup label="Polices du document (fidélité)">${group}</optgroup><optgroup label="Substitution">${fams}</optgroup></select>
   ${unit.style.origFont ? `<div class="note">Police d'origine : ${esc(unit.style.origFont.replace(/^[A-Z]{6}\+/, ""))}${usingOriginal ? " — réutilisée à l’identique." : " — remplacée par une police de substitution."}</div>` : ""}
   <div class="row"><div><label>Taille (pt)</label><input id="ps" type="number" min="3" max="200" step="0.5" value="${+st.size.toFixed(1)}"></div>
@@ -1144,6 +1298,7 @@ function panelText() {
     };
   }
   $("#openBigText").onclick = openFullComposer;
+  for (const id of ["#pB", "#pI"]) $(id).onmousedown = (e) => e.preventDefault(); // garde la sélection
   $("#pB").onclick = () => toggleFlag("bold", true);
   $("#pI").onclick = () => toggleFlag("italic", true);
   $("#pU").onclick = () => toggleFlag("underline", false);
@@ -1175,7 +1330,8 @@ function openFullComposer() {
     $("#ftBold").classList.toggle("on", st.bold); $("#ftItalic").classList.toggle("on", st.italic); $("#ftUnderline").classList.toggle("on", st.underline); $("#ftStrike").classList.toggle("on", st.strike);
     document.querySelectorAll("[data-ftal]").forEach((b) => b.classList.toggle("on", b.dataset.ftal === st.align));
   };
-  sheet.textContent = text; paint(); updateStats();
+  if (linked) sheet.innerHTML = S.ed.ta.innerHTML; else sheet.textContent = text;
+  paint(); updateStats();
   sheet.oninput = updateStats;
   $("#ftStylePreset").value = "p";
   $("#ftStylePreset").onchange = (e) => {
@@ -1209,7 +1365,7 @@ function openFullComposer() {
       unit.width = S.size.w * 0.76; unit.bbox = [unit.x, unit.y - st.size, unit.x + unit.width, unit.y + st.size * 1.2]; unit.isNew = true;
       openEditor(unit);
     }
-    setEditorText(value);
+    if (linked) S.ed.ta.innerHTML = sheet.innerHTML; else setEditorText(value);
     Object.assign(S.ed.st, st);
     styleEditor(); syncTextUI(); autosize(); updateCharCount();
     await applyEditor();

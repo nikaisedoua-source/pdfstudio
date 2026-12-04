@@ -1,0 +1,14 @@
+{
+  "name": "Mini-Studio — Enregistrement audio",
+  "short_name": "Mini-Studio",
+  "description": "Enregistrez, organisez et exportez vos prises audio localement.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f1",
+  "theme_color": "#0f766e",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

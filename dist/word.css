@@ -74,7 +74,7 @@ button.ghost{background:none;border:0;padding:0 4px;font-size:18px;line-height:1
 .check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink)}
 .check input{accent-color:var(--accent)}
 
-.seg{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:9px;background:#edf1f5}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));padding:3px;border-radius:9px;background:#edf1f5}
 .seg input{position:absolute;opacity:0;pointer-events:none}
 .seg span{display:block;text-align:center;padding:6px;border-radius:7px;font-weight:700;color:var(--muted);cursor:pointer}
 .seg input:checked+span{background:#fff;color:var(--ink);box-shadow:0 1px 3px #18212d26}
@@ -110,3 +110,15 @@ footer{display:flex;justify-content:space-between;padding:8px 14px 10px;font-siz
 .guide-link{position:relative;margin-top:10px;padding:0;border:0;background:none;color:#ffb59c;font-size:12px;text-decoration:underline;text-underline-offset:3px}
 .guide-link:hover{color:#fff}
 .guide-link:disabled{opacity:.5;text-decoration:none}
+.tool-note{margin:0;font-size:12px;line-height:1.5;color:var(--muted,#6b778a)}.tool-hint{font-size:11px;color:var(--muted,#8a95a4);text-align:center}
+
+/* v1.3 — panneau simplifié : les actions d'abord, les outils repliés */
+.group-title:first-child{margin-top:0}
+.main-actions{display:flex;flex-direction:column;gap:8px}
+button.action,button.guide-row{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border-radius:12px;text-align:left;font-weight:400}
+button.action strong,button.guide-row strong{display:block;font-size:13px;font-weight:700}
+button.action small,button.guide-row small{display:block;font-size:11px;color:var(--muted)}
+button.action.primary small{color:#fff6f2}
+.action-icon{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-strong);font-family:Carlito,sans-serif;font-weight:700;font-size:12px;letter-spacing:-.02em}
+button.action.primary .action-icon{background:#ffffff2e;color:#fff}
+button.guide-row{background:none;border-style:dashed}

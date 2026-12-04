@@ -1,0 +1,10 @@
+Polices utilisées par la « Brochure d'impression »
+
+- Liberation Serif (métriques identiques à Times New Roman)
+  Copyright (c) 2012 Red Hat, Inc. — SIL Open Font License 1.1
+- EB Garamond
+  Copyright 2017 The EB Garamond Project Authors — SIL Open Font License 1.1
+
+Licence complète : https://openfontlicense.org/open-font-license-official-text/
+Ces polices servent à mesurer et à dessiner les PDF ; le fichier Word
+demande « Times New Roman » et « Garamond » à Word.
