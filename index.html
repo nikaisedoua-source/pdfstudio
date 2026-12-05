@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" data-mode="papier">
+<html lang="fr" data-mode="papier" data-i18n="i18n-pdf.js?v=4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script src="atelier.js?v=1"></script>
+<script src="atelier.js?v=2"></script>
 <link rel="stylesheet" href="atelier.css?v=1">
 <style>
 @font-face{font-family:"Carlito";src:url(fonts/Carlito-Regular.ttf);font-weight:400;font-style:normal;font-display:swap}
@@ -192,6 +192,7 @@ textarea#ed,.ce-editor{position:absolute;border:1.5px solid var(--sel);padding:0
 #panel .grid-actions button{padding:0 6px;font-size:12px}
 #panel .grid-actions .wide{grid-column:1/-1}
 #panel .fm-field{border-top:1px solid var(--line);padding:var(--s2) 0}#panel .fm-field:first-of-type{border-top:0}
+#panel .fm-field .fm-head{display:flex;align-items:center;justify-content:space-between;gap:6px}#panel .fm-field .fm-head .tb{width:26px;height:26px}#panel .field-new{margin-top:var(--s3)}#panel .field-new .meta-in{margin:6px 0}#ov.t-field{cursor:crosshair}
 #panel .fm-field label{margin:0 0 4px;font-size:12px}#panel .fm-field .hint{font:var(--f12);color:var(--muted);margin-top:2px}
 #panel .radio-row{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 #panel .radio-row label{display:flex;align-items:flex-start;gap:var(--s2);margin:0;font:400 13px/20px var(--ui);color:var(--ink)}
@@ -200,6 +201,30 @@ textarea#ed,.ce-editor{position:absolute;border:1.5px solid var(--sel);padding:0
 .ocr-tools{display:grid;gap:var(--s2);margin:var(--s3) 0 var(--s4);padding:var(--s3);border:1px solid var(--line);border-radius:var(--r2);background:var(--sunken)}
 .ocr-tools p{margin:0;font:var(--f12);color:var(--muted)}.ocr-tools label{margin:0}
 .ocr-tools select{height:34px;border:0;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);padding:0 var(--s2)}
+/* Recherche dans le document */
+.findbar{position:absolute;top:48px;right:var(--s4);z-index:6;display:flex;align-items:center;gap:2px;width:min(440px,calc(100% - 32px));padding:4px 4px 4px 10px;background:var(--surface);border-radius:10px;box-shadow:inset 0 0 0 1px var(--line2),var(--e3,0 8px 24px rgba(0,0,0,.14))}
+.findbar[hidden]{display:none}
+.findbar input{flex:1;min-width:80px;height:32px;border:0;background:transparent;font:400 13px/1 var(--ui);color:var(--ink);outline:none}
+.findbar .count{font:var(--f12);color:var(--muted);white-space:nowrap;padding:0 6px}
+.findbar .mark{height:28px;padding:0 10px;border:0;border-radius:6px;background:var(--app-soft);color:var(--app);font:600 12px/1 var(--ui);cursor:pointer}
+.findbar .mark:disabled{opacity:.45;cursor:default}
+.find-hit{position:absolute;pointer-events:none;border-radius:2px;background:rgba(255,196,0,.34);mix-blend-mode:multiply}
+.find-hit.cur{background:rgba(255,140,0,.5);box-shadow:0 0 0 2px #e07b00}
+/* Annotations */
+#ov.t-annotate{cursor:crosshair}
+.note-pin{position:absolute;pointer-events:none;border:2px dashed var(--app);border-radius:4px}
+.note-pop{position:absolute;z-index:5;width:250px;padding:var(--s2);background:var(--surface);border-radius:10px;box-shadow:inset 0 0 0 1px var(--line2),0 10px 28px rgba(0,0,0,.18);cursor:default}
+.note-pop textarea{display:block;width:100%;height:78px;resize:vertical;box-sizing:border-box;border:0;border-radius:6px;background:var(--sunken);color:var(--ink);font:400 13px/1.4 var(--ui);padding:6px 8px}
+.note-pop .row{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
+.annot-tools .seg2{display:flex;gap:4px}
+.annot-tools .seg2 button{flex:1;height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);color:var(--ink2);font:500 12px/1 var(--ui);cursor:pointer}
+.annot-tools .seg2 button[aria-pressed="true"]{background:var(--app-soft);color:var(--app);box-shadow:inset 0 0 0 1.5px var(--app)}
+.swatches{display:flex;gap:10px}
+.swatches button{width:24px;height:24px;border-radius:50%;border:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);cursor:pointer}
+.swatches button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
+.annot-list{list-style:none;margin:0;padding:0}
+.annot-list li{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:4px 0;border-top:1px solid var(--line);font:400 12px/1.35 var(--ui)}
+.annot-list small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
 
 /* ---------- Message éphémère ---------- */
 #toast{position:fixed;left:50%;bottom:var(--s6);transform:translate(-50%,8px);display:flex;align-items:center;min-height:44px;padding:var(--s2) var(--s4);border-radius:var(--r2);background:#1C1B18;color:#F4F2EC;box-shadow:var(--e3);font:500 14px/20px var(--ui);opacity:0;pointer-events:none;z-index:95;max-width:min(92vw,560px);transition:opacity var(--d2) var(--io),transform var(--d3) var(--out)}
@@ -244,7 +269,7 @@ dialog#fullTextDlg[open]{display:flex}
 #ftColor{width:30px;height:30px;padding:3px;border:0;border-radius:6px;background:var(--sunken);cursor:pointer}
 .ft-body{flex:1;min-height:0;overflow:auto;background:var(--stage);padding:var(--s6) var(--s5);display:flex;justify-content:center}
 .ft-sheet{width:100%;max-width:760px;min-height:100%;background:var(--paper);color:var(--paper-ink);border-radius:2px;box-shadow:0 1px 1px rgba(0,0,0,.06),0 8px 24px -6px rgba(0,0,0,.18);padding:40px 48px;outline:none;line-height:1.6;font-size:14px;font-family:"Liberation Sans",sans-serif;white-space:pre-wrap;word-break:break-word}
-.ft-sheet:empty::before{content:"Commencez à rédiger votre texte ici…";color:#9a978d;font-style:italic}
+.ft-sheet:empty::before{content:attr(data-placeholder);color:#9a978d;font-style:italic}
 .ft-foot{min-height:60px;padding:var(--s2) var(--s5);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex:none;gap:var(--s3);flex-wrap:wrap}
 .ft-stats{font:var(--f12);color:var(--muted);font-variant-numeric:tabular-nums}
 .ft-actions{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
@@ -358,7 +383,7 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
   <div class="suite">
     <button type="button" class="app-switch" aria-haspopup="menu" aria-expanded="false" data-menu="appMenu" aria-label="Menu de PDF Studio">
       <span class="logo"><i data-i="file-pen-line"></i></span>
-      <span class="an"><b id="docName">PDF Studio</b><span id="docMeta">Aucun document ouvert</span></span>
+      <span class="an"><b id="docName" translate="no">PDF Studio</b><span id="docMeta">Aucun document ouvert</span></span>
       <i data-i="chevron-down" class="ic-sm" style="color:var(--muted)"></i>
     </button>
     <div class="menu" id="appMenu" role="menu" aria-label="PDF Studio">
@@ -367,6 +392,14 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
         <button type="button" data-set-mode="papier" aria-pressed="true"><i data-i="sun" class="ic-sm"></i>Papier</button>
         <button type="button" data-set-mode="cabine" aria-pressed="false"><i data-i="moon" class="ic-sm"></i>Cabine</button>
         <button type="button" data-set-mode="systeme" aria-pressed="false"><i data-i="monitor" class="ic-sm"></i>Système</button>
+        <span class="thumb" aria-hidden="true"></span>
+      </div>
+      <div class="mh">Langue</div>
+      <div class="seg" data-lang-seg role="group" aria-label="Langue de l’interface">
+        <button translate="no" type="button" data-set-lang="fr" title="Français" aria-pressed="true">FR</button>
+        <button translate="no" type="button" data-set-lang="en" title="English" aria-pressed="false">EN</button>
+        <button translate="no" type="button" data-set-lang="es" title="Español" aria-pressed="false">ES</button>
+        <button translate="no" type="button" data-set-lang="pt" title="Português" aria-pressed="false">PT</button>
         <span class="thumb" aria-hidden="true"></span>
       </div>
       <div class="msep"></div>
@@ -387,6 +420,7 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
       <div class="msep" role="separator"></div>
       <button type="button" id="btnSermonBook" role="menuitem"><i data-i="library"></i><strong>Recueil de prédications</strong><small>Plusieurs chapitres publiés, en PDF ou DOCX</small></button>
       <button type="button" id="btnBrochure" role="menuitem"><i data-i="book-open"></i><strong>Brochure d’impression</strong><small>Une prédication en livret A5 plié, prêt à imprimer</small></button>
+      <button type="button" id="btnFlyer" role="menuitem"><i data-i="flyer"></i><strong>Flyer 3 volets</strong><small>Un dépliant A4 recto verso, mis en page tout seul</small></button>
     </div>
   </div>
   <button type="button" id="open" class="btn ghost sm hide-s"><i data-i="folder-open" class="ic-sm"></i>Ouvrir</button>
@@ -403,6 +437,7 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
       <button type="button" class="mi" role="menuitem" data-click="btnNewDoc"><i data-i="file"></i><span>Document vierge</span></button>
       <button type="button" class="mi" role="menuitem" data-click="btnSermonBook"><i data-i="library"></i><span>Recueil de prédications</span></button>
       <button type="button" class="mi" role="menuitem" data-click="btnBrochure"><i data-i="book-open"></i><span>Brochure d’impression</span></button>
+      <button type="button" class="mi" role="menuitem" data-click="btnFlyer"><i data-i="flyer"></i><span>Flyer 3 volets</span></button>
       <button type="button" class="mi" role="menuitem" data-click="btnStudio"><i data-i="mic-vocal"></i><span>Enregistrer l’audio</span></button>
       <div class="msep"></div>
       <button type="button" class="mi" role="menuitem" data-click="open"><i data-i="folder-open"></i><span>Ouvrir un PDF</span></button>
@@ -411,6 +446,7 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
   <div class="suite">
     <button type="button" class="btn secondary sm" aria-label="Exporter" aria-haspopup="menu" aria-expanded="false" data-menu="exportMenu"><i data-i="download" class="ic-sm show-s"></i><span class="hide-s">Exporter</span><i data-i="chevron-down" class="ic-sm"></i></button>
     <div class="menu r" id="exportMenu" role="menu" style="min-width:280px">
+      <button type="button" class="mi" role="menuitem" id="btnPrint" disabled title="Espace d’impression (Ctrl+P)"><i data-i="printer"></i><span>Imprimer…<small>Aperçu recto verso, livret, couleurs, coût</small></span></button>
       <button type="button" class="mi" role="menuitem" id="toWord" disabled title="Convertir en document Word (.docx) modifiable, en conservant la mise en page"><i data-i="file-text"></i><span>Convertir en Word<small>.docx modifiable, mise en page conservée</small></span></button>
       <button type="button" class="mi" role="menuitem" data-click="btnBrochure"><i data-i="book-open"></i><span>Brochure d’impression<small>Livret A5 recto verso, plié sur A4</small></span></button>
     </div>
@@ -429,6 +465,7 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
       <button type="button" class="tool" id="btnOpenFullEditor" title="Ouvrir l’éditeur de texte complet (rédaction libre)"><i data-i="notebook-pen"></i>Éditeur</button>
       <button type="button" class="tool" data-tool="addimage" title="Insérer une image (ou glisser-déposer un fichier sur la page)"><i data-i="image-plus"></i>Image</button>
       <button type="button" class="tool" data-tool="patch" title="Modifier un texte aplati dans une image : tracez un rectangle, l’OCR pré-remplit"><i data-i="scan-text"></i>Retouche</button>
+      <button type="button" class="tool" data-tool="annotate" title="Surligner un passage ou ajouter une note"><i data-i="highlighter"></i>Annoter</button>
     </div>
     <span class="sp"></span>
     <button type="button" class="tool" id="btnGuide" title="Ouvrir le guide de PDF Studio"><i data-i="circle-help"></i>Guide</button>
@@ -436,6 +473,15 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
   <aside class="page-rail" aria-label="Pages du document"><div class="rail-head"><strong>Pages</strong><span id="pagecount">0 page</span></div><div id="pageList"><div class="thumb-placeholder">Les miniatures apparaîtront ici.</div></div></aside>
   <section class="stage-shell">
     <div class="stage-topline"><div class="status" id="toolStatus" role="status" aria-live="polite">Prêt à modifier</div><div class="hint">Cliquez un élément pour le modifier · <kbd class="kbd-mod">⌘</kbd>&nbsp;<kbd>K</kbd> pour chercher une action</div></div>
+    <div id="findBar" class="findbar" role="search" hidden>
+      <i data-i="search" class="ic-sm" style="color:var(--muted)"></i>
+      <input id="findInput" type="search" placeholder="Rechercher dans le document" aria-label="Rechercher dans le document" autocomplete="off" spellcheck="false">
+      <span id="findCount" class="count" aria-live="polite"></span>
+      <button type="button" id="findPrev" class="tb" title="Résultat précédent (Maj+Entrée)" aria-label="Résultat précédent" disabled><i data-i="chevron-up" class="ic-sm"></i></button>
+      <button type="button" id="findNext" class="tb" title="Résultat suivant (Entrée)" aria-label="Résultat suivant" disabled><i data-i="chevron-down" class="ic-sm"></i></button>
+      <button type="button" id="findMark" class="mark" title="Surligner tous les résultats dans le PDF" disabled>Surligner</button>
+      <button type="button" id="findClose" class="tb" title="Fermer (Échap)" aria-label="Fermer la recherche"><i data-i="x" class="ic-sm"></i></button>
+    </div>
     <div id="stage">
       <div id="empty">
         <div class="empty-kicker">Espace de travail privé</div>
@@ -446,13 +492,14 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
           <div class="drop-actions"><button type="button" id="open2" class="btn primary"><i data-i="folder-open" class="ic-sm"></i>Choisir un PDF</button><button type="button" id="btnNewDoc2" class="btn secondary"><i data-i="file" class="ic-sm"></i>Document vierge</button></div>
           <span class="drop-note">PDF jusqu’à 200&nbsp;Mio · traitement local</span>
         </div>
-        <div class="shortcuts"><button type="button" class="btn ghost sm" data-create="brochure"><i data-i="book-open" class="ic-sm"></i>Brochure d’impression</button><button type="button" class="btn ghost sm" data-create="book"><i data-i="library" class="ic-sm"></i>Recueil de prédications</button><button type="button" class="btn ghost sm" data-click="btnStudio"><i data-i="mic-vocal" class="ic-sm"></i>Enregistrer l’audio</button></div>
+        <div class="shortcuts"><button type="button" class="btn ghost sm" data-create="brochure"><i data-i="book-open" class="ic-sm"></i>Brochure d’impression</button><button type="button" class="btn ghost sm" data-click="btnFlyer"><i data-i="flyer" class="ic-sm"></i>Flyer 3 volets</button><button type="button" class="btn ghost sm" data-create="book"><i data-i="library" class="ic-sm"></i>Recueil de prédications</button><button type="button" class="btn ghost sm" data-click="btnStudio"><i data-i="mic-vocal" class="ic-sm"></i>Enregistrer l’audio</button></div>
         <div class="privacy">Aucun fichier ne quitte cet appareil · Conçu par Decassan Nikaise</div>
       </div>
       <div id="pagewrap"><canvas id="cv"></canvas><div id="ov"></div></div>
     </div>
     <div class="sbar">
       <button type="button" id="prev" class="tb" disabled title="Page précédente (Pg préc.)" aria-label="Page précédente"><i data-i="chevron-left" class="ic-sm"></i></button><span id="pageinfo" aria-live="polite">–</span><button type="button" id="next" class="tb" disabled title="Page suivante (Pg suiv.)" aria-label="Page suivante"><i data-i="chevron-right" class="ic-sm"></i></button>
+      <button type="button" id="findOpen" class="tb" disabled title="Rechercher dans le texte (Ctrl+F)" aria-label="Rechercher dans le texte"><i data-i="search" class="ic-sm"></i></button>
       <span class="sp"></span>
       <button type="button" id="zout" class="tb" title="Zoom arrière" aria-label="Zoom arrière"><i data-i="minus" class="ic-sm"></i></button><span id="zlabel">100&#8239;%</span><button type="button" id="zin" class="tb" title="Zoom avant" aria-label="Zoom avant"><i data-i="plus" class="ic-sm"></i></button>
       <button type="button" id="fit" class="tb" title="Ajuster la page à la largeur">Ajuster</button>
@@ -519,7 +566,7 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
     </select>
   </div>
   <div class="ft-body">
-    <div id="ftContent" class="ft-sheet" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Texte à rédiger"></div>
+    <div id="ftContent" class="ft-sheet" data-placeholder="Commencez à rédiger votre texte ici…" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Texte à rédiger"></div>
   </div>
   <div class="ft-foot">
     <div class="ft-stats" id="ftStats">0 mot · 0 caractère · 1 ligne</div>
@@ -564,7 +611,7 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
     <p class="book-intro">Collez une prédication&nbsp;: PDF Studio la met en page en A5 (Times 12&nbsp;pt, ornement, en-têtes et folios), ajoute vos contacts et la liste des titres, puis impose les pages pour imprimer un livret plié sur A4.</p>
     <div class="br-grid">
       <label class="br-field wide"><span class="br-label">Texte de la prédication <small id="brSermonCount"></small></span><textarea id="brSermon" spellcheck="false" placeholder="KACOU 183 : TITRE DE LA PRÉDICATION&#10;1 Premier paragraphe…&#10;2 Deuxième paragraphe…"></textarea><span class="br-help">Première ligne&nbsp;: le titre (KACOU 183&nbsp;: …). Ensuite les paragraphes numérotés 1, 2, 3…&#8239;; les sous-titres en majuscules sont conservés.</span></label>
-      <label class="br-field"><span class="br-label">Contacts en première page <button type="button" id="brContactsReset">Rétablir</button></span><textarea id="brContacts" spellcheck="false"></textarea><span class="br-help">Une ligne par contact. Mémorisé pour la prochaine brochure.</span></label>
+      <label class="br-field"><span class="br-label">Contacts en première page <button type="button" id="brContactsReset">Réinitialiser</button></span><textarea id="brContacts" spellcheck="false"></textarea><span class="br-help">Une ligne par contact. Mémorisé pour la prochaine brochure.</span></label>
       <label class="br-field"><span class="br-label">Liste des titres en fin de livret <small id="brChaptersCount"></small></span><textarea id="brChapters" spellcheck="false" placeholder="Kacou 1 : Titre…&#10;Kacou 2 : Titre…"></textarea><span class="br-help">Une prédication par ligne. Laissez vide pour ne pas l’ajouter. Mémorisée.</span></label>
       <label class="br-field"><span class="br-label">Langue de la brochure <small id="brLanguageHint"></small></span><select id="brLanguage"><option value="auto">Automatique · selon le texte</option><option value="fr">Français</option><option value="es">Español</option><option value="en">English</option><option value="pt">Português</option></select><span class="br-help">Titre, liste, note et ponctuation suivent la langue. Contacts et liste sont mémorisés par langue.</span></label>
       <label class="br-field"><span>Taille du texte</span><select id="brSize"><option value="fixed12">12&nbsp;pt fixe · comme l’original</option><option value="automatic">Automatique · moins de feuilles</option></select><span class="br-help">Le mode automatique agrandit le texte ou serre la liste pour économiser des feuilles.</span></label>
@@ -583,6 +630,8 @@ body.busy .workspace{pointer-events:none;opacity:.72;transition:opacity var(--d2
 <script type="module" src="app.js"></script>
 <script type="module" src="compiler.js?v=20"></script>
 <script type="module" src="brochure.js?v=3"></script>
-<script type="module" src="pdf-ui.js?v=1"></script>
+<script type="module" src="flyer.js?v=1"></script>
+<script type="module" src="print.js?v=1"></script>
+<script type="module" src="pdf-ui.js?v=4"></script>
 </body>
 </html>

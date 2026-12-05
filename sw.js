@@ -1,8 +1,8 @@
 // Précache uniquement l’application; le préfixe évite d’effacer les caches d’autres sites.
 const CACHE_PREFIX = "pdfstudio-";
-const CACHE = `${CACHE_PREFIX}v32`;
+const CACHE = `${CACHE_PREFIX}v35`;
 const FILES = [
-  "./", "index.html", "app.js", "compiler.js?v=20", "engine.js", "pdf-to-word.js", "docx-writer.js", "ocr.js", "brochure-engine.js?v=2", "brochure.js?v=3", "atelier.js?v=1", "atelier.css?v=1", "pdf-ui.js?v=1", "fonts/EBGaramond-Regular.ttf", "fonts/EBGaramond-Italic.ttf", "brochure/ornement.png", "guide.pdf", "manifest.webmanifest", "icon-192.png", "icon-512.png",
+  "./", "index.html", "app.js", "heavy.js?v=1", "pdf-worker.js?v=2", "compiler.js?v=20", "engine.js", "pdf-to-word.js", "docx-writer.js", "ocr.js", "brochure-engine.js?v=2", "brochure.js?v=3", "flyer-engine.js?v=1", "flyer.js?v=1", "print-engine.js?v=1", "print.js?v=1", "print-worker.js?v=1", "atelier.js?v=2", "atelier.css?v=1", "pdf-ui.js?v=4", "fonts/EBGaramond-Regular.ttf", "fonts/EBGaramond-Italic.ttf", "brochure/ornement.png", "guide.pdf", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "vendor/mupdf.js", "vendor/mupdf-wasm.js", "vendor/mupdf-wasm.wasm",
   ...["LiberationSerif", "LiberationSans", "Carlito"].flatMap((f) => ["Regular", "Bold", "Italic", "BoldItalic"].map((s) => `fonts/${f}-${s}.ttf`)),
   "fonts/LiberationMono-Regular.ttf", "fonts/LiberationMono-Bold.ttf", "fonts/ArchivoBlack-Regular.ttf",

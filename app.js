@@ -19,7 +19,12 @@ const S = {
   info: null, metadata: null, widgets: [], pageMeta: null, exportMode: "fidelity",
   openSections: new Set(["meta", "pages", "export"]),
 };
+Object.assign(S, { annotMode: "highlight", annotColor: "jaune", notePending: null, annots: [], shrinkLevel: "light", shrink: null, wmText: "", wmOpacity: "0.18", wmPages: "all", fieldType: "text", fieldName: "", fieldPending: false });
 const ov = $("#ov"), cv = $("#cv"), panel = $("#panel"), pageList = $("#pageList");
+const ANNOT_COLORS = { jaune: [1, 0.85, 0.1], vert: [0.45, 0.85, 0.35], bleu: [0.4, 0.7, 1], rose: [1, 0.5, 0.72] };
+const ANNOT_NAMES = { jaune: "Jaune", vert: "Vert", bleu: "Bleu", rose: "Rose" };
+const annotColor = () => ANNOT_COLORS[S.annotColor] || ANNOT_COLORS.jaune;
+const EXPORT_SUFFIX = { fidelity: "-modifie", compact: "-compact", reduced: "-allege" };
 
 function setBusy(on, message = "") {
   S.busy = on;
@@ -248,6 +253,13 @@ window.addEventListener("pdfstudio:open-bytes", (event) => {
   const { bytes, name } = event.detail || {};
   if (bytes) handlePdfFile(new File([bytes], name || "document.pdf", { type: "application/pdf" }));
 });
+// Espace d'impression (print.js) : le document tel qu'il est à l'écran, modifications comprises.
+window.pdfStudioDoc = {
+  count: () => (S.busy ? 0 : S.count),
+  name: () => S.name,
+  bytes: () => engine.save("fidelity"),
+  password: () => engine.password || null,
+};
 // Guide de PDF Studio (par Decassan Nikaise) : ouvert seul à la première visite,
 // puis à tout moment avec le bouton « Guide ».
 const GUIDE_SEEN_KEY = "pdfstudio-guide-v1";
@@ -287,12 +299,13 @@ $("#save").onclick = async () => {
   if (!S.count || S.busy) return;
   setBusy(true, "Préparation du PDF exporté…");
   try {
-    const mode = S.exportMode === "compact" ? "compact" : "fidelity";
-    const out = engine.save(mode);
+    const mode = EXPORT_SUFFIX[S.exportMode] ? S.exportMode : "fidelity";
+    const out = mode === "reduced" ? (await prepareShrink()).bytes : engine.save(mode);
     if (!(out instanceof Uint8Array) || !out.length) throw new Error("Le moteur n’a retourné aucun contenu PDF.");
-    downloadBytes(out, `${cleanBaseName(S.name)}${mode === "compact" ? "-compact" : "-modifie"}.pdf`);
+    downloadBytes(out, `${cleanBaseName(S.name)}${EXPORT_SUFFIX[mode]}.pdf`);
     S.savedStateId = S.stateId;
-    toast(`PDF exporté (${mode === "compact" ? "compact" : "fidélité intégrale"}) · ${fmtSize(out.length)}.`);
+    const label = { fidelity: "fidélité intégrale", compact: "compact", reduced: "allégé" }[mode];
+    toast(`PDF exporté (${label}) · ${fmtSize(out.length)}.`);
   } catch (e) {
     console.error("PDF export failed", e);
     toast("L’export a échoué. Vérifiez l’espace mémoire disponible puis réessayez.");
@@ -327,6 +340,136 @@ $("#toWord").onclick = async () => {
     $("#toolStatus").textContent = "Prêt à modifier";
   }
 };
+
+// ---------- travail long en arrière-plan (recherche, allègement des images) ----------
+let heavyWorker, heavySeq = 0;
+const heavyJobs = new Map();
+async function runHere(op, args, onProgress) {
+  const [mupdf, heavy] = await Promise.all([import("./vendor/mupdf.js"), import("./heavy.js?v=1")]);
+  return (op === "search" ? heavy.searchAll : heavy.shrink)(mupdf, args, (d, t) => onProgress?.(t ? d / t : 0));
+}
+function runHeavy(op, args, onProgress) {
+  if (heavyWorker === null) return runHere(op, args, onProgress);
+  if (!heavyWorker) {
+    try {
+      heavyWorker = new Worker(new URL("./pdf-worker.js?v=2", import.meta.url), { type: "module" });
+      heavyWorker.onmessage = ({ data }) => {
+        const job = heavyJobs.get(data.id);
+        if (!job) return;
+        if ("progress" in data) return job.onProgress?.(data.progress);
+        heavyJobs.delete(data.id);
+        if (data.error) job.reject(new Error(data.error)); else job.resolve(data.result);
+      };
+      heavyWorker.onerror = (e) => {
+        // Worker indisponible : le travail continue dans la page.
+        e.preventDefault?.(); heavyWorker?.terminate(); heavyWorker = null;
+        for (const [id, job] of heavyJobs) { heavyJobs.delete(id); runHere(job.op, job.args, job.onProgress).then(job.resolve, job.reject); }
+      };
+    } catch { heavyWorker = null; return runHere(op, args, onProgress); }
+  }
+  return new Promise((resolve, reject) => {
+    const id = ++heavySeq;
+    heavyJobs.set(id, { op, args, onProgress, resolve, reject });
+    heavyWorker.postMessage({ id, op, args });
+  });
+}
+const docState = () => `${S.docToken}:${S.stateId}`;
+
+// ---------- rechercher dans le document ----------
+const F = { q: "", hits: [], at: -1, state: "", token: 0 };
+const findBar = $("#findBar"), findInput = $("#findInput");
+const qRect = (q) => [Math.min(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[0], q[2], q[4], q[6]), Math.max(q[1], q[3], q[5], q[7])];
+function openFind() {
+  if (!S.count) return toast("Ouvrez d'abord un PDF.");
+  findBar.hidden = false; findInput.focus(); findInput.select();
+  if (findInput.value.trim()) runFind();
+}
+function closeFind() {
+  findBar.hidden = true; F.q = ""; F.hits = []; F.at = -1; F.token++;
+  if (S.count) drawOverlay();
+}
+function showFindCount() {
+  const n = F.hits.length;
+  $("#findCount").textContent = !F.q ? "" : n ? `${F.at + 1} / ${n}${n >= 5000 ? "+" : ""}` : "Aucun résultat";
+  $("#findPrev").disabled = $("#findNext").disabled = n < 2;
+  $("#findMark").disabled = !n;
+}
+async function runFind(stay = false) {
+  const q = findInput.value.trim();
+  if (q === F.q && F.state === docState()) return;
+  const token = ++F.token;
+  F.q = q; F.hits = []; F.at = -1; F.state = docState();
+  if (!q || !S.count) { showFindCount(); if (S.count) drawOverlay(); return; }
+  $("#findCount").textContent = "Recherche…";
+  try {
+    const hits = await runHeavy("search", { bytes: engine.snapshot(), password: engine.password, needle: q },
+      (p) => { if (token === F.token) $("#findCount").textContent = `Recherche… ${Math.round(p * 100)}\u202f%`; });
+    if (token !== F.token) return;
+    F.hits = hits;
+    const next = hits.findIndex((h) => h.page >= S.page);
+    F.at = hits.length ? Math.max(0, next) : -1;
+    showFindCount();
+    if (F.at >= 0 && !stay) await gotoHit(F.at); else drawOverlay();
+  } catch (e) {
+    if (token === F.token) { $("#findCount").textContent = ""; toast("Recherche impossible : " + (e.message || e)); }
+  }
+}
+async function gotoHit(i) {
+  if (!F.hits.length) return;
+  F.at = (i + F.hits.length) % F.hits.length;
+  const hit = F.hits[F.at];
+  showFindCount();
+  if (hit.page !== S.page) { S.page = hit.page; S.sel = null; await refresh(); } else drawOverlay();
+  ov.querySelector(".find-hit.cur")?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+}
+let findTimer = 0;
+findInput.addEventListener("input", () => { clearTimeout(findTimer); findTimer = setTimeout(() => runFind(), 350); });
+findInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault(); clearTimeout(findTimer);
+    if (findInput.value.trim() !== F.q || F.state !== docState()) runFind(); else gotoHit(F.at + (e.shiftKey ? -1 : 1));
+  } else if (e.key === "Escape") { e.preventDefault(); closeFind(); }
+});
+$("#findOpen").onclick = openFind;
+$("#findPrev").onclick = () => gotoHit(F.at - 1);
+$("#findNext").onclick = () => gotoHit(F.at + 1);
+$("#findClose").onclick = closeFind;
+$("#findMark").onclick = async () => {
+  if (!F.hits.length) return;
+  const byPage = new Map();
+  for (const h of F.hits) { if (!byPage.has(h.page)) byPage.set(h.page, []); byPage.get(h.page).push(...h.quads); }
+  const n = F.hits.length;
+  if (await commit(() => { for (const [p, quads] of byPage) engine.addHighlight(p, quads, annotColor()); })) {
+    toast(n > 1 ? `${n} résultats surlignés.` : "1 résultat surligné.");
+  }
+};
+
+// ---------- export allégé : estimation de la taille ----------
+const shrinkKey = () => `${docState()}|${S.shrinkLevel}`;
+function prepareShrink() {
+  const key = shrinkKey();
+  if (S.shrink?.key === key) return S.shrink.job;
+  const before = engine.save("fidelity");
+  const entry = { key, before: before.length, bytes: null, images: 0, progress: 0, error: null };
+  entry.job = runHeavy("shrink", { bytes: before, password: engine.password, level: S.shrinkLevel }, (p) => { entry.progress = p; paintShrink(entry); })
+    .then((r) => { entry.bytes = r.bytes.length < before.length ? r.bytes : before; entry.images = r.images; paintShrink(entry); return entry; },
+      (e) => { entry.error = e; paintShrink(entry); throw e; });
+  S.shrink = entry;
+  return entry.job;
+}
+function shrinkEstimate() {
+  const s = S.shrink;
+  if (!s || s.key !== shrinkKey()) { queueMicrotask(() => prepareShrink()?.catch(() => {})); return "Calcul…"; }
+  if (s.error) return "Estimation indisponible";
+  if (!s.bytes) return `Calcul… ${Math.round(s.progress * 100)}\u202f%`;
+  if (!s.images) return `${fmtSize(s.bytes.length)} · aucune image à alléger`;
+  const gain = 1 - s.bytes.length / s.before;
+  return `${fmtSize(s.bytes.length)} au lieu de ${fmtSize(s.before)}${gain >= 0.01 ? ` (−${Math.round(gain * 100)}\u202f%)` : ""}`;
+}
+function paintShrink(entry) {
+  const el = $("#shrinkEst b");
+  if (S.shrink === entry && el) el.textContent = shrinkEstimate();
+}
 
 // ---------- historique ----------
 async function commit(fn) {
@@ -397,6 +540,8 @@ async function refresh() {
   S.metadata = S.info.metadata;
   S.pageMeta = engine.pageInfo(S.page);
   try { S.widgets = engine.widgets(S.page); } catch (e) { console.error("Widgets failed", e); S.widgets = []; }
+  try { S.annots = engine.annotations(S.page); } catch (e) { console.error("Annotations failed", e); S.annots = []; }
+  if (!findBar.hidden && F.q && F.state !== docState()) setTimeout(() => runFind(true), 0);
   S.sel = S.sel && S.model.images.find((i) => close4(i.bbox, S.sel.bbox)) || null;
   drawOverlay(); updateChrome(); renderPanel();
 }
@@ -405,6 +550,8 @@ const close4 = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1.5);
 function updateChrome() {
   $("#save").disabled = !S.count || S.busy;
   $("#toWord").disabled = !S.count || S.busy;
+  $("#btnPrint").disabled = !S.count || S.busy;
+  $("#findOpen").disabled = !S.count;
   $("#open").disabled = S.busy;
   $("#undo").disabled = !S.undo.length || S.busy; $("#redo").disabled = !S.redo.length || S.busy;
   $("#zlabel").textContent = Math.round(S.zoom * 100) + "\u202f%";
@@ -413,7 +560,7 @@ function updateChrome() {
   document.querySelectorAll("#tools button").forEach((b) => { b.classList.toggle("on", b.dataset.tool === S.tool); b.disabled = S.busy; });
   $("#zin").disabled = $("#zout").disabled = $("#fit").disabled = S.busy;
   ov.className = "t-" + S.tool;
-  const labels = { select: "Modifier un élément · poignée ✥ pour déplacer le texte", addtext: "Cliquez pour placer le texte, puis saisissez-le", addimage: "Choisissez une image, ou glissez-déposez-la sur la page", patch: "Tracez un rectangle sur le texte aplati, puis corrigez l'OCR" };
+  const labels = { select: "Modifier un élément · poignée ✥ pour déplacer le texte", addtext: "Cliquez pour placer le texte, puis saisissez-le", addimage: "Choisissez une image, ou glissez-déposez-la sur la page", patch: "Tracez un rectangle sur le texte aplati, puis corrigez l'OCR", annotate: S.annotMode === "note" ? "Cliquez à l’endroit où placer la note" : "Tracez un rectangle sur les lignes à surligner" };
   $("#toolStatus").textContent = S.count ? labels[S.tool] : "Prêt à modifier";
   if (S.count) {
     const locked = S.info?.encryption && S.info.encryption !== "None" ? " · chiffré" : "";
@@ -429,6 +576,13 @@ function box(el, [x0, y0, x1, y1], pad = 0) {
 
 function drawOverlay() {
   ov.innerHTML = "";
+  if (F.hits.length && F.state === docState()) {
+    F.hits.forEach((h, k) => {
+      if (h.page !== S.page) return;
+      for (const q of h.quads) { const d = document.createElement("div"); d.className = "find-hit" + (k === F.at ? " cur" : ""); box(d, qRect(q), 1); ov.append(d); }
+    });
+  }
+  if (S.tool === "annotate" && S.notePending) drawNotePopover();
   if (S.tool === "patch" && S.ocrPage === S.page) {
     for (const line of S.ocrLines) {
       const d = document.createElement("button"); d.type = "button"; d.className = "ocr-hit"; d.title = line.text;
@@ -467,6 +621,29 @@ function drawOverlay() {
     }
     if (S.sel) drawSelection(S.sel);
   }
+}
+
+// Bulle de saisie d'une note, à l'endroit cliqué.
+function drawNotePopover() {
+  const [x, y] = S.notePending;
+  const pin = document.createElement("div"); pin.className = "note-pin"; box(pin, [x, y, x + 20, y + 20]);
+  const pop = document.createElement("div"); pop.className = "note-pop";
+  pop.style.left = Math.max(0, Math.min(x * S.zoom, S.size.w * S.zoom - 254)) + "px";
+  pop.style.top = (y + 24) * S.zoom + "px";
+  pop.innerHTML = `<textarea aria-label="Texte de la note" placeholder="Votre note…"></textarea><div class="row"><button type="button" class="btn ghost sm" data-a="cancel">Annuler</button><button type="button" class="btn primary sm" data-a="ok">Ajouter la note</button></div>`;
+  ov.append(pin, pop);
+  const ta = pop.querySelector("textarea"), ok = pop.querySelector('[data-a="ok"]');
+  const cancel = () => { S.notePending = null; drawOverlay(); };
+  pop.addEventListener("pointerdown", (e) => e.stopPropagation());
+  pop.querySelector('[data-a="cancel"]').onclick = cancel;
+  ok.onclick = async () => {
+    const text = ta.value.trim();
+    if (!text) return ta.focus();
+    const at = S.notePending; S.notePending = null;
+    if (await commit(() => engine.addNote(S.page, at, text, annotColor()))) toast("Note ajoutée.");
+  };
+  ta.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); cancel(); } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) ok.click(); };
+  setTimeout(() => ta.focus(), 0);
 }
 
 // ---------- sélection d'image: déplacer / redimensionner ----------
@@ -596,7 +773,7 @@ function applyPatchRect(rect) {
 }
 
 // Tracé initial d'un rectangle (rubber-band). Appelle onDone(rect) si la zone est valide.
-function startRubber(e, onDone) {
+function startRubber(e, onDone, onSmall) {
   e.preventDefault();
   const rb = document.createElement("div"); rb.className = "rubber"; ov.append(rb);
   const start = ptAt(e);
@@ -606,7 +783,7 @@ function startRubber(e, onDone) {
     removeEventListener("pointermove", mv); removeEventListener("pointerup", up); rb.remove();
     const p = ptAt(m);
     const rect = [Math.min(start[0], p[0]), Math.min(start[1], p[1]), Math.max(start[0], p[0]), Math.max(start[1], p[1])];
-    if (rect[2] - rect[0] < 6 || rect[3] - rect[1] < 6) { toast("Tracez un rectangle plus grand autour du texte."); return; }
+    if (rect[2] - rect[0] < 6 || rect[3] - rect[1] < 6) { if (onSmall) onSmall(p); else toast("Tracez un rectangle plus grand autour du texte."); return; }
     onDone(rect);
   };
   addEventListener("pointermove", mv); addEventListener("pointerup", up);
@@ -1132,12 +1309,19 @@ function panelDoc() {
     } else {
       control = `<div class="note" style="margin:0">${esc(w.value || `Champ non modifiable (${w.type})`)}</div>`;
     }
-    return `<div class="fm-field"><label for="${id}">${esc(w.label || w.name)}</label>${control}${w.readOnly ? '<div class="hint">Lecture seule</div>' : ""}</div>`;
+    return `<div class="fm-field"><div class="fm-head"><label for="${id}" translate="no">${esc(w.label || w.name)}</label><button type="button" class="tb" data-fdel="${w.id}" title="Supprimer ce champ" aria-label="Supprimer ce champ"><i data-i="trash-2" class="ic-sm"></i></button></div>${control}${w.readOnly ? '<div class="hint">Lecture seule</div>' : ""}</div>`;
   }).join("");
 
   const formsBody = S.widgets.length
     ? `${formBody}<div class="stack"><button class="primary" id="fm-apply">Appliquer les champs</button></div><div class="save-note">Les valeurs sont écrites dans les champs du formulaire, sans aplatir la page.</div>`
     : `<p style="margin:0">Aucun champ de formulaire sur cette page.</p>`;
+  const FIELD_TYPES = [["text", "Texte"], ["multiline", "Paragraphe"], ["checkbox", "Case à cocher"]];
+  const fieldNew = `<div class="annot-tools field-new">
+    <p>Ajouter un champ à remplir</p>
+    <div class="seg2" role="group" aria-label="Type de champ">${FIELD_TYPES.map(([k, l]) => `<button type="button" data-ft="${k}" aria-pressed="${S.fieldType === k}">${l}</button>`).join("")}</div>
+    <input id="fn-name" class="meta-in" placeholder="Nom du champ (facultatif)" value="${esc(S.fieldName)}">
+    <button class="wide" id="fn-draw"><i data-i="plus" class="ic-sm"></i>Tracer le champ sur la page</button>
+  </div>`;
 
   const invBody = `
     <div class="chips">
@@ -1160,30 +1344,75 @@ function panelDoc() {
     <div class="radio-row">
       <label><input type="radio" name="expmode" value="fidelity" ${S.exportMode === "fidelity" ? "checked" : ""}><span><b>Fidélité intégrale</b><small>Conserve tous les objets du fichier. Fichier plus volumineux.</small></span></label>
       <label><input type="radio" name="expmode" value="compact" ${S.exportMode === "compact" ? "checked" : ""}><span><b>Compact</b><small>Compacte une copie ; les objets inutilisés sont supprimés, les éléments référencés restent.</small></span></label>
+      <label><input type="radio" name="expmode" value="reduced" ${S.exportMode === "reduced" ? "checked" : ""}><span><b>Allégé</b><small>Réduit les images pour un fichier léger, à envoyer par e-mail ou messagerie.</small></span></label>
     </div>
-    <div class="save-note">Fichier : ${esc(cleanBaseName(S.name))}${S.exportMode === "compact" ? "-compact" : "-modifie"}.pdf</div>`;
+    ${S.exportMode === "reduced" ? `<label for="shrinkLevel">Allègement des images</label>
+    <select id="shrinkLevel" class="meta-in"><option value="light" ${S.shrinkLevel === "light" ? "selected" : ""}>Léger · bonne qualité d’impression</option><option value="strong" ${S.shrinkLevel === "strong" ? "selected" : ""}>Fort · lecture à l’écran</option></select>
+    <div class="doc-line" id="shrinkEst"><span>Taille finale</span><b>${esc(shrinkEstimate())}</b></div>` : ""}
+    <div class="save-note">Fichier : ${esc(cleanBaseName(S.name))}${EXPORT_SUFFIX[S.exportMode] || "-modifie"}.pdf</div>`;
+
+  const stampBody = `
+    <label for="wm-text">Texte</label><input id="wm-text" class="meta-in" type="text" value="${esc(S.wmText)}" placeholder="CONFIDENTIEL">
+    <label for="wm-op">Intensité</label>
+    <select id="wm-op" class="meta-in"><option value="0.1" ${S.wmOpacity === "0.1" ? "selected" : ""}>Discrète</option><option value="0.18" ${S.wmOpacity === "0.18" ? "selected" : ""}>Moyenne</option><option value="0.3" ${S.wmOpacity === "0.3" ? "selected" : ""}>Marquée</option></select>
+    <div class="radio-row">
+      <label><input type="radio" name="wm-pages" value="all" ${S.wmPages !== "one" ? "checked" : ""}><span>Toutes les pages</span></label>
+      <label><input type="radio" name="wm-pages" value="one" ${S.wmPages === "one" ? "checked" : ""}><span>Cette page seulement</span></label>
+    </div>
+    <div class="stack"><button class="primary" id="wm-apply">Ajouter le filigrane</button></div>
+    <div class="save-note">Texte gris en diagonale, au centre de la page. « Annuler » le retire.</div>`;
 
   const tips = {
     select: "Cliquez sur un texte pour le modifier : déplacez-le avec la poignée ✥, redimensionnez avec les poignées, ou double-cliquez pour éditer. Cliquez sur une image pour la déplacer/redimensionner.",
     addtext: "Cliquez sur la page pour placer un bloc de texte, saisissez-le, puis déplacez-le (poignée ✥) ou redimensionnez-le (coins = taille de police).",
     addimage: "Choisissez une image, ou glissez-déposez un fichier image directement sur la page.",
     patch: "Tracez un rectangle sur le texte aplati dans l'image : l'éditeur s'ouvre avec le texte reconnu (OCR). Corrigez, ajustez le cadre, puis Appliquez.",
+    annotate: "Surligner : tracez un rectangle sur les lignes à mettre en valeur. Note : cliquez à l’endroit voulu et écrivez votre remarque.",
   };
+  const TYPE_LABEL = { Highlight: "Surlignage", Text: "Note", FreeText: "Texte libre", Underline: "Soulignement", StrikeOut: "Barré", Squiggly: "Ondulé", Ink: "Dessin", Square: "Rectangle", Circle: "Cercle", Line: "Ligne", Stamp: "Tampon", FileAttachment: "Pièce jointe", Popup: "Bulle" };
+  const annotTools = S.tool === "annotate" ? `<div class="ocr-tools annot-tools">
+    <div class="seg2" role="group" aria-label="Type d’annotation">
+      <button type="button" data-am="highlight" aria-pressed="${S.annotMode === "highlight"}"><i data-i="highlighter" class="ic-sm"></i>Surligner</button>
+      <button type="button" data-am="note" aria-pressed="${S.annotMode === "note"}"><i data-i="sticky-note" class="ic-sm"></i>Note</button>
+    </div>
+    <div class="swatches" role="group" aria-label="Couleur">${Object.entries(ANNOT_COLORS).map(([k, c]) => `<button type="button" data-ac="${k}" aria-pressed="${S.annotColor === k}" title="${ANNOT_NAMES[k]}" aria-label="${ANNOT_NAMES[k]}" style="background:rgb(${c.map((v) => Math.round(v * 255)).join(",")})"></button>`).join("")}</div>
+    <p>Annotations de cette page</p>
+    ${S.annots.filter((a) => a.type !== "Popup").length ? `<ul class="annot-list">${S.annots.filter((a) => a.type !== "Popup").map((a) => `<li><span><b>${esc(TYPE_LABEL[a.type] || a.type)}</b>${a.text ? `<small translate="no">${esc(a.text.slice(0, 80))}</small>` : ""}</span><button type="button" class="tb" data-adel="${a.id}" title="Supprimer" aria-label="Supprimer cette annotation"><i data-i="trash-2" class="ic-sm"></i></button></li>`).join("")}</ul>` : `<p>Aucune pour l’instant.</p>`}
+  </div>` : "";
   const noText = S.model && !S.model.units.length && S.model.images.length
     ? `<div class="warn">Cette page ne contient pas de texte sélectionnable (image ou scan). Utilisez « Retoucher une image » pour modifier un texte à l’intérieur.</div>` : "";
   const ocrTools = S.tool === "patch" ? `<div class="ocr-tools"><p>Détectez les textes intégrés aux images sur cette page, puis cliquez sur une zone encadrée pour la modifier. Répétez sur chaque page du document.</p><label for="ocrPageLang">Langue du texte</label><select id="ocrPageLang"><option value="fra" ${S.ocrLang === "fra" ? "selected" : ""}>Français</option><option value="eng" ${S.ocrLang === "eng" ? "selected" : ""}>Anglais</option><option value="rus" ${S.ocrLang === "rus" ? "selected" : ""}>Russe</option></select><button class="wide primary" id="scanPageText">Détecter le texte de cette page</button>${S.ocrPage === S.page ? `<p>${S.ocrLines.length} zone${S.ocrLines.length === 1 ? "" : "s"} détectée${S.ocrLines.length === 1 ? "" : "s"}. Cliquez sur un encadré pour la retoucher.</p>` : ""}</div>` : "";
 
   panel.innerHTML = `<h2>Document</h2>
-    <p>${S.count ? tips[S.tool] : ""}</p>${noText}${ocrTools}
+    <p>${S.count ? tips[S.tool] : ""}</p>${noText}${ocrTools}${annotTools}
     ${enter("meta", "Métadonnées", metaBody)}
-    ${enter("pages", "Pages et formulaire", pageBody + formsBody)}
+    ${enter("pages", "Pages et formulaire", pageBody + formsBody + fieldNew)}
+    ${enter("stamp", "Filigrane", stampBody)}
     ${enter("integrity", encrypted ? "Intégrité et chiffrement" : "Intégrité du document", invBody)}
     ${enter("export", "Export", expBody)}`;
+  window.Atelier?.hydrateIcons?.(panel);
 
   panel.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => {
     if (d.open) S.openSections.add(d.dataset.k); else S.openSections.delete(d.dataset.k);
   }));
   panel.querySelectorAll('[name="expmode"]').forEach((r) => r.onchange = () => { S.exportMode = r.value; panelDoc(); });
+  if ($("#shrinkLevel")) $("#shrinkLevel").onchange = (e) => { S.shrinkLevel = e.target.value; panelDoc(); };
+  panel.querySelectorAll("[data-am]").forEach((b) => b.onclick = () => { S.annotMode = b.dataset.am; S.notePending = null; drawOverlay(); updateChrome(); panelDoc(); });
+  panel.querySelectorAll("[data-ac]").forEach((b) => b.onclick = () => { S.annotColor = b.dataset.ac; panelDoc(); });
+  panel.querySelectorAll("[data-adel]").forEach((b) => b.onclick = async () => {
+    if (await commit(() => engine.deleteAnnotation(S.page, Number(b.dataset.adel)))) toast("Annotation supprimée.");
+  });
+  $("#wm-text").oninput = (e) => { S.wmText = e.target.value; };
+  $("#wm-op").onchange = (e) => { S.wmOpacity = e.target.value; };
+  panel.querySelectorAll('[name="wm-pages"]').forEach((r) => r.onchange = () => { S.wmPages = r.value; });
+  $("#wm-apply").onclick = async () => {
+    const text = $("#wm-text").value.trim();
+    if (!text) { toast("Saisissez le texte du filigrane."); return $("#wm-text").focus(); }
+    const pages = S.wmPages === "one" ? [S.page] : Array.from({ length: S.count }, (_, i) => i);
+    if (await commit(() => engine.watermark({ text, pages, opacity: Number(S.wmOpacity) || 0.18 }))) {
+      toast(pages.length > 1 ? `Filigrane ajouté sur ${pages.length} pages.` : "Filigrane ajouté sur cette page.");
+    }
+  };
   if (S.tool === "patch" && $("#scanPageText")) {
     $("#ocrPageLang").onchange = (e) => { S.ocrLang = e.target.value; };
     $("#scanPageText").onclick = scanPageText;
@@ -1235,6 +1464,15 @@ function panelDoc() {
     } catch (e) { toast(e.message || "Extraction impossible."); }
   };
 
+  panel.querySelectorAll("[data-ft]").forEach((b) => b.onclick = () => { S.fieldType = b.dataset.ft; panel.querySelectorAll("[data-ft]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); });
+  if ($("#fn-name")) $("#fn-name").oninput = (e) => { S.fieldName = e.target.value; };
+  if ($("#fn-draw")) $("#fn-draw").onclick = () => {
+    S.fieldPending = true; S.sel = null; closeEditor(); drawOverlay(); ov.classList.add("t-field");
+    toast(S.fieldType === "checkbox" ? "Cliquez sur la page pour placer la case (Échap pour annuler)." : "Tracez le champ sur la page (Échap pour annuler).");
+  };
+  panel.querySelectorAll("[data-fdel]").forEach((b) => b.onclick = async () => {
+    if (await commit(() => engine.deleteField(S.page, Number(b.dataset.fdel)))) toast("Champ supprimé.");
+  });
   if ($("#fm-apply")) $("#fm-apply").onclick = async () => {
     const values = [];
     for (const w of S.widgets) {
@@ -1444,7 +1682,7 @@ async function addImageFile(file, cx, cy) {
 // ---------- outils ----------
 document.querySelectorAll("#tools button").forEach((b) => b.onclick = async () => {
   if (!S.count) return toast("Ouvrez d'abord un PDF.");
-  S.tool = b.dataset.tool; S.sel = null; closeEditor();
+  S.tool = b.dataset.tool; S.sel = null; S.notePending = null; S.fieldPending = false; ov.classList.remove("t-field"); closeEditor();
   if (S.tool === "addimage") {
     const f = await pickFile($("#fimg")); S.tool = "select";
     if (f) try { await addImageFile(f); } catch (e) { toast("Image non lisible."); }
@@ -1461,10 +1699,32 @@ $("#btnOpenFullEditor").onclick = () => {
 const ptAt = (e) => { const r = ov.getBoundingClientRect(); return [(e.clientX - r.left) / S.zoom, (e.clientY - r.top) / S.zoom]; };
 ov.addEventListener("pointerdown", (e) => {
   if (e.target.id === "ed" || e.target.closest(".ce-editor")) return; // clics dans l'éditeur en ligne
+  if (S.fieldPending) {
+    if (e.target !== ov) return;
+    const place = async (rect) => {
+      S.fieldPending = false; ov.classList.remove("t-field");
+      let name = "";
+      if (await commit(() => { name = engine.addField(S.page, rect, { type: S.fieldType, name: S.fieldName }); })) {
+        S.fieldName = ""; toast(`Champ « ${name} » ajouté.`);
+      }
+    };
+    startRubber(e, place, ([x, y]) => S.fieldType === "checkbox" ? place([x - 7, y - 7, x + 7, y + 7]) : toast("Tracez un rectangle de la taille du champ."));
+    return;
+  }
   if (S.tool === "patch") {
     // Ne démarrer un tracé que sur l'overlay nu (pas sur le cadre, les poignées ou la barre d'actions).
     if (e.target !== ov) return;
     startRubber(e, (rect) => applyPatchRect(rect)); // une seule étape : on ouvre directement l'éditeur (OCR)
+    return;
+  }
+  if (S.tool === "annotate") {
+    if (e.target !== ov) return;
+    if (S.annotMode === "note") { e.preventDefault(); const [x, y] = ptAt(e); S.notePending = [x - 10, y - 10]; drawOverlay(); return; }
+    startRubber(e, async (rect) => {
+      const quads = engine.textQuads(S.page, rect);
+      if (!quads.length) return toast("Aucun texte sélectionnable dans cette zone : tracez le rectangle sur des lignes de texte.");
+      if (await commit(() => engine.addHighlight(S.page, quads, annotColor()))) toast("Passage surligné.");
+    });
     return;
   }
   if (e.target !== ov && S.tool !== "addtext") return;
@@ -1519,6 +1779,7 @@ addEventListener("keydown", (e) => {
     "textarea, select, input:not([type]), input[type='text'], input[type='number'], input[type='search'], input[type='email'], input[type='url'], input[type='tel'], input[type='password']",
   ));
   if (mod && key === "s") { e.preventDefault(); if (S.count) $("#save").click(); }
+  else if (mod && key === "f" && S.count) { e.preventDefault(); openFind(); }
   else if (mod && !typing && (key === "z" || key === "y")) {
     e.preventDefault(); (key === "y" || e.shiftKey ? $("#redo") : $("#undo")).click();
   }
@@ -1526,6 +1787,7 @@ addEventListener("keydown", (e) => {
   else if (!typing && e.key === "PageDown") { e.preventDefault(); if (S.count) go(1); }
   else if (!typing && e.key === "Home") { e.preventDefault(); if (S.count) { S.page = 0; refresh(); } }
   else if (!typing && e.key === "End") { e.preventDefault(); if (S.count) { S.page = S.count - 1; refresh(); } }
+  else if (e.key === "Escape" && S.fieldPending) { S.fieldPending = false; ov.classList.remove("t-field"); toast("Ajout du champ annulé."); }
   else if (e.key === "Escape" && S.sel) { S.sel = null; drawOverlay(); renderPanel(); }
   else if (e.key === "Delete" && S.sel && !typing) $("#id")?.click();
 });

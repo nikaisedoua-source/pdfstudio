@@ -4,7 +4,7 @@
 <title>Mini-Studio</title>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F6F5F1">
 <link rel="icon" href="icon.svg">
-<script src="../atelier.js?v=1"></script>
+<script src="../atelier.js?v=2"></script>
 <link rel="stylesheet" href="../atelier.css?v=1">
 <style>
 :root{--app:var(--studio);--app-soft:var(--studio-soft)}
@@ -85,6 +85,15 @@ small,.small{font:var(--f12)}
 .verse small{min-width:52px;text-align:right;color:var(--muted);font:500 12px/16px var(--mono);font-variant-numeric:tabular-nums;padding-right:var(--s2)}
 .empty{padding:var(--s4) 0;color:var(--muted);font:var(--f13)}
 .exp-note{margin:var(--s3) 0 0;font:var(--f12);color:var(--muted);text-wrap:pretty}
+.verse small.warn{color:var(--warn);cursor:help}
+.verse small.warn::before{content:"⚠ ";font-family:var(--ui)}
+.redo{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1);margin:0 0 var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r2);background:color-mix(in srgb,var(--warn) 10%,var(--surface));font:var(--f12);color:var(--ink2)}
+.redo[hidden],.bk[hidden]{display:none}
+.redo b{font-weight:600;margin-right:var(--s1)}
+.redo button{height:26px;padding:0 var(--s2);border:0;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);font:500 12px/1 var(--ui);color:var(--ink)}
+.redo button:hover{box-shadow:inset 0 0 0 1px var(--muted)}
+.bk{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r2);background:var(--app-soft);font:var(--f13);color:var(--ink)}
+.bk span{flex:1;min-width:14em}
 
 /* ---------- Panneau à onglets ---------- */
 .ps{position:sticky;top:calc(56px + var(--s6));overflow:hidden}
@@ -93,7 +102,7 @@ small,.small{font:var(--f12)}
 .tabs button:hover{color:var(--ink)}
 .tabs button[aria-selected=true]{background:var(--sunken);color:var(--ink)}
 .tabp{padding:var(--s5);display:grid;gap:var(--s4);align-content:start}
-.tabp[hidden]{display:none}
+.tabp[hidden],.seg[hidden]{display:none}
 .tabp h3{margin:var(--s2) 0 0;font:600 12px/16px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .tabp h3:first-child{margin-top:0}
 .stack{display:grid;gap:var(--s2)}
@@ -209,6 +218,15 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
         <button type="button" data-set-mode="systeme" aria-pressed="false"><i data-i="monitor" class="ic-sm"></i>Système</button>
         <span class="thumb" aria-hidden="true"></span>
       </div>
+      <!-- Choix de la langue masqué tant que le dictionnaire de Mini-Studio (i18n-studio.js) n’existe pas. -->
+      <div class="mh" hidden>Langue</div>
+      <div class="seg" data-lang-seg hidden role="group" aria-label="Langue de l’interface">
+        <button translate="no" type="button" data-set-lang="fr" title="Français" aria-pressed="true">FR</button>
+        <button translate="no" type="button" data-set-lang="en" title="English" aria-pressed="false">EN</button>
+        <button translate="no" type="button" data-set-lang="es" title="Español" aria-pressed="false">ES</button>
+        <button translate="no" type="button" data-set-lang="pt" title="Português" aria-pressed="false">PT</button>
+        <span class="thumb" aria-hidden="true"></span>
+      </div>
       <div class="msep"></div>
       <div class="mh">Applications</div>
       <a class="mi" role="menuitem" href="https://nikaisedoua-source.github.io/dec-docx/" target="_blank" rel="noopener noreferrer"><span class="sq" style="background:var(--docx)"><i data-i="file-text"></i></span><span>DEC DOCX<small>Prédications en Word et livrets</small></span><i data-i="external-link" class="ext"></i></a>
@@ -223,11 +241,11 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
     <button type="button" class="btn secondary sm" aria-haspopup="menu" aria-expanded="false" data-menu="expMenu" aria-label="Exporter"><i data-i="download" class="ic-sm"></i><span class="hide-s">Exporter</span><i data-i="chevron-down" class="ic-sm hide-s"></i></button>
     <div class="menu r" id="expMenu" role="menu" style="min-width:290px">
       <div class="mh">Chapitre en cours</div>
-      <button type="button" class="mi" role="menuitem" id="amp3"><i data-i="file-audio"></i><span>Chapitre MP3 320k<small>Toutes les prises, 0,6&nbsp;s entre deux versets</small></span></button>
+      <button type="button" class="mi" role="menuitem" id="amp3"><i data-i="file-audio"></i><span>Chapitre MP3 320k<small>Un repère par verset, titre et projet inclus</small></span></button>
       <button type="button" class="mi" role="menuitem" id="asm"><i data-i="file-audio"></i><span>Chapitre assemblé (WAV)<small>24 bits, 48&nbsp;kHz</small></span></button>
       <button type="button" class="mi" role="menuitem" id="all"><i data-i="layers"></i><span>Toutes les prises<small>Un fichier WAV par verset</small></span></button>
       <div class="msep"></div>
-      <button type="button" class="mi" role="menuitem" id="backup"><i data-i="save"></i><span>Sauvegarder le projet<small>Copie JSON transportable</small></span></button>
+      <button type="button" class="mi" role="menuitem" id="backup"><i data-i="save"></i><span>Sauvegarder le projet<small>Fichier compact .ministudio, audio intact</small></span></button>
     </div>
   </div>
 </header>
@@ -260,7 +278,9 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
       <div class="card-h"><h2 id="takesH">Prises</h2></div>
       <div class="card-b">
         <div class="chips" id="chs" role="group" aria-label="Chapitres"></div>
+        <div class="redo" id="redoList" hidden></div>
         <div id="vs" aria-live="polite"></div>
+        <div class="bk" id="bkNote" hidden><span id="bkText"></span><button type="button" class="btn primary sm" data-click="backup"><i data-i="save" class="ic-sm"></i>Sauvegarder maintenant</button></div>
         <p class="exp-note">Sauvegarde automatique dans ce navigateur. Les données du navigateur peuvent être effacées&nbsp;: gardez aussi une copie du projet et vos exports audio (menu Exporter).</p>
       </div>
     </section>
@@ -285,8 +305,8 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
       <h3>Projet</h3>
       <div class="field"><label for="proj">Nom du projet</label><input type="text" class="input" id="proj" value="Mon projet" maxlength="120"></div>
       <div class="field"><label for="nch">Nouveau chapitre</label><div class="inline"><input type="text" class="input" id="nch" placeholder="Chapitre suivant…" maxlength="120"><button type="button" class="btn secondary icon" id="addc" aria-label="Ajouter le chapitre" title="Ajouter le chapitre"><i data-i="plus"></i></button></div></div>
-      <button type="button" class="btn ghost" id="restore"><i data-i="upload"></i>Importer un projet (.json)</button>
-      <input id="filein" type="file" accept="application/json,.json" hidden>
+      <button type="button" class="btn ghost" id="restore"><i data-i="upload"></i>Importer un projet</button>
+      <input id="filein" type="file" accept=".ministudio,.json,application/json,application/octet-stream" hidden>
     </div>
 
     <div class="tabp" id="tp-l" role="tabpanel" aria-labelledby="tab-l" hidden>
@@ -307,6 +327,7 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
 
     <div class="tabp" id="tp-s" role="tabpanel" aria-labelledby="tab-s" hidden>
       <button type="button" class="btn secondary" id="cal"><i data-i="gauge"></i>Calibrer le bruit de fond</button>
+      <label class="check"><input type="checkbox" id="nrm" checked><span>Volume homogène à l’export<small>Chaque prise est ramenée au même niveau, sans dépasser le limiteur</small></span></label>
       <label class="check"><input type="checkbox" id="ns" checked><span>Réduction de bruit du navigateur<small>Suppression du bruit et de l’écho, à la prochaine ouverture du micro</small></span></label>
       <div class="sl"><label for="hp">Filtre passe-haut</label><output id="v1" for="hp">80</output><input type="range" id="hp" min="20" max="250" value="80" data-u=" Hz"></div>
       <div class="sl"><label for="gt">Noise gate (seuil)</label><output id="v2" for="gt">−50</output><input type="range" id="gt" min="-80" max="-20" value="-50" data-u=" dB"></div>
@@ -347,12 +368,14 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
 <span id="tpFr" class="mu" data-m="audio"></span></div>
 <div class="tp-keys" id="tpKeys" hidden><kbd>Espace</kbd> enregistrer / arrêter · <kbd>→</kbd> <kbd>↓</kbd> <kbd>Page suiv.</kbd> verset suivant · <kbd>←</kbd> <kbd>↑</kbd> verset précédent · <kbd>R</kbd> refaire · <kbd>P</kbd> écouter la prise / pause du défilement · <kbd>+</kbd> <kbd>−</kbd> vitesse · <kbd>Échap</kbd> annuler la prise ou fermer. Un pédalier «&nbsp;page suivante&nbsp;» fonctionne aussi. Cliquez un verset pour y aller.</div>
 </div></section>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<script src="tools.js?v=1"></script>
 <script>
 const $=id=>document.getElementById(id);
 const S={chs:[{name:"Chapitre 01",v:[]}],ci:0,rec:false,take:null,ctx:null};
 const SR=48000;
 const fr=x=>String(x).replace(".",",").replace(/^-/,"−");
+const T=(s,v={})=>window.Atelier&&Atelier.t?Atelier.t(s,v):s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??"");
+const level=s=>$("nrm").checked?MiniTools.normalize(s,+$("lm").value):s;
 // Ancien réglage de thème : repris une fois dans les modes Atelier.
 try{const t=localStorage.getItem("ministudio-theme");if(t){if(!localStorage.getItem("atelier-mode"))Atelier.setMode(t==="dark"?"cabine":"papier");localStorage.removeItem("ministudio-theme")}}catch(_){}
 // Onglets Texte · Lecture · Son.
@@ -390,9 +413,21 @@ function render(){
   const n=document.createElement("input");n.type="text";n.value=v.name;n.setAttribute("aria-label","Nom de la prise");n.oninput=()=>{v.name=n.value;save()};
   const mk=(ic,t,f,cls)=>{const b=document.createElement("button");b.type="button";b.className="btn ghost sm icon"+(cls?" "+cls:"");b.innerHTML=icon(ic,"ic-sm");b.title=t;b.setAttribute("aria-label",t+" — "+v.name);b.onclick=f;return b};
   const du=document.createElement("small");du.textContent=fr((v.s.length/SR).toFixed(1))+" s";
+  const bad=MiniTools.issues(v,c);if(bad.length){du.className="warn";du.title=bad.join(" · ")}
   d.append(n,du,mk("play","Écouter",()=>playS(v.s)),mk("download","Télécharger en WAV",()=>dl(wav(v.s),v.name+".wav")),mk("trash-2","Supprimer",()=>{c.v.splice(i,1);render()},"danger"));box.appendChild(d)});
+ redoList(c);backupNote();
  if(window.tpSync)window.tpSync();else drawVmap(null);
 }
+// Prises à refaire : un clic ouvre le lecteur sur le verset (ou fait écouter la prise).
+function redoList(c){
+ const box=$("redoList"),bad=c.v.map(v=>({v,why:MiniTools.issues(v,c)})).filter(x=>x.why.length);
+ box.hidden=!bad.length;box.textContent="";if(!bad.length)return;
+ const h=document.createElement("b");h.textContent=T(bad.length>1?"{n} prises à vérifier":"1 prise à vérifier",{n:bad.length});box.append(h);
+ bad.slice(0,12).forEach(({v,why})=>{const b=document.createElement("button");b.type="button";
+  b.textContent=(Number.isInteger(v.n)?(v.n===0?T("Titre"):T("Verset {n}",{n:v.n})):v.name)+" · "+why[0];b.title=why.join(" · ");
+  b.onclick=()=>{if(Number.isInteger(v.n)&&!$("txOpen").hidden){window.tpStartAt=v.n;$("txOpen").click()}else playS(v.s)};box.append(b)});
+ if(bad.length>12){const m=document.createElement("span");m.textContent="+"+(bad.length-12);box.append(m)}}
+function backupNote(){const n=ready?MiniTools.unsaved(S.chs):0;$("bkNote").hidden=!n;if(n)$("bkText").textContent=T(n>1?"{n} prises ne sont encore dans aucune sauvegarde du projet.":"1 prise n’est encore dans aucune sauvegarde du projet.",{n})}
 $("addc").onclick=()=>{const n=$("nch").value.trim()||"Chapitre "+String(S.chs.length+1).padStart(2,"0");S.chs.push({name:n,v:[]});S.ci=S.chs.length-1;$("nch").value="";render()};
 $("nch").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("addc").click()}};
 
@@ -403,8 +438,8 @@ function wav(s){const n=s.length,b=new ArrayBuffer(44+n*3),v=new DataView(b),w=(
 function dl(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=safeName(name);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function cat(arr){let n=arr.reduce((a,x)=>a+x.length,0),o=new Float32Array(n),p=0;arr.forEach(x=>{o.set(x,p);p+=x.length});return o}
 async function playS(s){try{if(!s||!s.length)return;const c=S.ctx||new AudioContext({sampleRate:SR});if(c.state!=="running")await c.resume();const b=c.createBuffer(1,s.length,SR);b.copyToChannel(s,0);const n=c.createBufferSource();n.buffer=b;n.connect(c.destination);n.start()}catch(e){$("st").textContent="Lecture impossible : "+e.message}}
-$("asm").onclick=()=>{const c=S.chs[S.ci];if(!c.v.length){$("st").textContent="Aucune prise à exporter dans ce chapitre.";return}const gap=new Float32Array(SR*.6),a=[];c.v.forEach(v=>{a.push(v.s,gap)});dl(wav(cat(a)),c.name+" (complet).wav")};
-$("all").onclick=()=>{const v=S.chs[S.ci].v;if(!v.length){$("st").textContent="Aucune prise à exporter dans ce chapitre.";return}v.forEach((x,i)=>setTimeout(()=>dl(wav(x.s),x.name+".wav"),i*400))};
+$("asm").onclick=()=>{const c=S.chs[S.ci];if(!c.v.length){$("st").textContent="Aucune prise à exporter dans ce chapitre.";return}const gap=new Float32Array(SR*.6),a=[];c.v.forEach(v=>{a.push(level(v.s),gap)});dl(wav(cat(a)),c.name+" (complet).wav")};
+$("all").onclick=()=>{const v=S.chs[S.ci].v;if(!v.length){$("st").textContent="Aucune prise à exporter dans ce chapitre.";return}v.forEach((x,i)=>setTimeout(()=>dl(wav(level(x.s)),x.name+".wav"),i*400))};
 
 function apply(){if(!hpf)return;const p=P();hpf.frequency.value=p.hp;gainN.gain.value=lin(p.gn);comp.ratio.value=p.cp}
 async function init(){
@@ -480,11 +515,17 @@ async function save(){if(!ready)return;try{const d=await idb();await new Promise
 async function load(){try{const d=await idb();const r=await new Promise((res,rej)=>{const q=d.transaction("s").objectStore("s").get("state");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});if(r&&Array.isArray(r.chs)){S.chs=r.chs;S.ci=Number.isInteger(r.ci)?r.ci:0;$("proj").value=r.proj||"Mon projet"}}catch(e){$("st").textContent="Stockage local indisponible : utilisez l’export JSON."}ready=true;render()}
 $("proj").oninput=()=>{$("hdrSub").textContent=($("proj").value||"Mon projet")+" · "+S.chs[S.ci].name;save()};
 function safeName(s){return(String(s||"Mini-Studio").replace(/[\\/:*?"<>|\u0000-\u001f]/g,"-").trim().slice(0,100)||"Mini-Studio")}
-$("backup").onclick=()=>{try{const data={format:"mini-studio",version:1,exportedAt:new Date().toISOString(),proj:$("proj").value,chs:S.chs.map(c=>({name:c.name,text:c.text,v:c.v.map(v=>({name:v.name,n:v.n,s:Array.from(v.s)}))})),ci:S.ci};dl(new Blob([JSON.stringify(data)],{type:"application/json"}),safeName(data.proj)+".json");$("st").textContent="Copie JSON du projet téléchargée."}catch(e){$("st").textContent="Export impossible : "+e.message}};
+$("backup").onclick=()=>{try{const proj=$("proj").value;dl(MiniTools.pack({proj,chs:S.chs,ci:S.ci}),safeName(proj)+".ministudio");MiniTools.backedUp(S.chs);backupNote();$("st").textContent=T("Copie du projet téléchargée. Gardez-la avec vos exports audio.")}catch(e){$("st").textContent=T("Export impossible : {e}",{e:e.message})}};
 $("restore").onclick=()=>$("filein").click();
-$("filein").onchange=async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{if(f.size>100*1024*1024)throw new Error("Fichier trop volumineux (100 Mo maximum).");const x=JSON.parse(await f.text());if(x.format!=="mini-studio"||!Array.isArray(x.chs)||!x.chs.length||!x.chs.every(c=>typeof c.name==="string"&&Array.isArray(c.v)&&c.v.every(v=>typeof v.name==="string"&&Array.isArray(v.s))))throw new Error("Ce fichier n’est pas une sauvegarde Mini-Studio valide.");S.chs=x.chs.map(c=>({name:c.name.slice(0,120),text:c.text&&typeof c.text.title==="string"&&Array.isArray(c.text.items)?c.text:undefined,v:c.v.map(v=>({name:v.name.slice(0,160),n:Number.isInteger(v.n)?v.n:undefined,s:Float32Array.from(v.s)}))}));S.ci=Math.max(0,Math.min(Number(x.ci)||0,S.chs.length-1));$("proj").value=String(x.proj||"Projet importé").slice(0,120);ready=true;render();await save();$("st").textContent="Projet importé et sauvegardé dans ce navigateur."}catch(err){$("st").textContent="Import impossible : "+err.message}};
-function mp3(s){if(!window.lamejs)return null;const e=new lamejs.Mp3Encoder(1,SR,320),q=new Int16Array(s.length);for(let i=0;i<s.length;i++)q[i]=Math.max(-1,Math.min(1,s[i]))*32767;const o=[];for(let i=0;i<q.length;i+=1152){const b=e.encodeBuffer(q.subarray(i,i+1152));if(b.length)o.push(b)}const f=e.flush();if(f.length)o.push(f);return new Blob(o,{type:"audio/mpeg"})}
-$("amp3").onclick=()=>{const c=S.chs[S.ci];if(!c.v.length){$("st").textContent="Aucune prise à exporter dans ce chapitre.";return}const g=new Float32Array(SR*.6),a=[];c.v.forEach(v=>a.push(v.s,g));const b=mp3(cat(a));if(b)dl(b,c.name+" (complet).mp3");else $("st").textContent="Encodeur MP3 indisponible (hors ligne ?)"};
+$("filein").onchange=async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{$("st").textContent=T("Lecture de la sauvegarde…");const x=await MiniTools.unpack(f)||await(async()=>{if(f.size>300*1024*1024)throw new Error(T("Fichier trop volumineux (300 Mo maximum)."));const j=JSON.parse(await f.text());j.chs?.forEach?.(c=>c.v?.forEach?.(v=>{if(Array.isArray(v.s))v.s=Float32Array.from(v.s)}));return j})();if(x.format!=="mini-studio"||!Array.isArray(x.chs)||!x.chs.length||!x.chs.every(c=>typeof c.name==="string"&&Array.isArray(c.v)&&c.v.every(v=>typeof v.name==="string"&&v.s instanceof Float32Array)))throw new Error("Ce fichier n’est pas une sauvegarde Mini-Studio valide.");S.chs=x.chs.map(c=>({name:c.name.slice(0,120),text:c.text&&typeof c.text.title==="string"&&Array.isArray(c.text.items)?c.text:undefined,v:c.v.map(v=>({name:v.name.slice(0,160),n:Number.isInteger(v.n)?v.n:undefined,s:v.s}))}));S.ci=Math.max(0,Math.min(Number(x.ci)||0,S.chs.length-1));$("proj").value=String(x.proj||"Projet importé").slice(0,120);ready=true;MiniTools.backedUp(S.chs);render();await save();$("st").textContent=T("Projet importé et sauvegardé dans ce navigateur.")}catch(err){$("st").textContent="Import impossible : "+err.message}};
+let mp3Busy=false;
+$("amp3").onclick=async()=>{const c=S.chs[S.ci];if(!c.v.length){$("st").textContent=T("Aucune prise à exporter dans ce chapitre.");return}if(mp3Busy)return;mp3Busy=true;
+ try{const gap=Math.round(SR*.6),a=[],marks=[];let at=0;
+  c.v.forEach((v,i)=>{const s=level(v.s),last=i===c.v.length-1;a.push(s);marks.push({title:v.name,start:at/SR,end:(at+s.length+(last?0:gap))/SR});at+=s.length;if(!last){a.push(new Float32Array(gap));at+=gap}});
+  const parts=await MiniTools.encode(cat(a),{progress:p=>{$("st").textContent=T("Export MP3… {p} %",{p})}});
+  const tag=MiniTools.id3({title:c.name,album:$("proj").value||T("Mon projet"),marks});
+  dl(new Blob([tag,...parts],{type:"audio/mpeg"}),c.name+" (complet).mp3");$("st").textContent=T("MP3 prêt : {n} repères de versets.",{n:marks.length})}
+ catch(e){$("st").textContent=T("Export MP3 impossible : {e}",{e:e.message})}finally{mp3Busy=false}};
 async function calib(){try{await init()}catch(e){$("st").textContent="Micro indisponible : "+e.message;return}
  if(S.ctx.state!=="running")await S.ctx.resume();$("st").textContent="Silence, s’il vous plaît : mesure du bruit (2 s)…";
  let mx=0;const iv=setInterval(()=>{mx=Math.max(mx,proc.env||0)},40);

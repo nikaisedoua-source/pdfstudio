@@ -591,7 +591,7 @@ export class Engine {
     const page = doc.loadPage(pageIdx);
     const po = page.getObject();
     const resources = this._resources(po);
-    for (const [kind, map] of [["Font", res.fonts], ["XObject", res.xobjects]]) {
+    for (const [kind, map] of [["Font", res.fonts], ["XObject", res.xobjects], ["ExtGState", res.gstates]]) {
       if (!map) continue;
       const d = this._resourceDict(resources, kind);
       for (const [k, v] of Object.entries(map)) d.put(k, v);
@@ -1103,6 +1103,111 @@ export class Engine {
     } finally { out.destroy(); }
   }
 
+  // ---------- Annotations ----------
+  /** Texte couvert par un rectangle : un quadrilatère par ligne, pour le surligner. */
+  textQuads(pageIdx, [x0, y0, x1, y1]) {
+    const page = this.doc.loadPage(pageIdx), quads = [];
+    let st, first = null, last = null;
+    try {
+      st = page.toStructuredText();
+      st.walk({
+        beginLine: () => { first = last = null; },
+        onChar: (c, _o, _f, _s, q) => {
+          if (!c.trim()) return;
+          const cx = (q[0] + q[2] + q[4] + q[6]) / 4, cy = (q[1] + q[3] + q[5] + q[7]) / 4;
+          if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1) { first ??= q; last = q; }
+        },
+        endLine: () => { if (first) quads.push([first[0], first[1], last[2], last[3], first[4], first[5], last[6], last[7]]); },
+      });
+    } finally { st?.destroy(); page.destroy(); }
+    return quads;
+  }
+
+  addHighlight(pageIdx, quads, color = [1, 0.85, 0.1]) {
+    if (!quads?.length) throw new Error("Aucun texte à surligner à cet endroit.");
+    const page = this.doc.loadPage(pageIdx);
+    try {
+      const a = page.createAnnotation("Highlight");
+      a.setColor(color);
+      a.setQuadPoints(quads);
+      a.update();
+    } finally { page.destroy(); }
+  }
+
+  addNote(pageIdx, [x, y], text, color = [1, 0.8, 0.1]) {
+    const page = this.doc.loadPage(pageIdx);
+    try {
+      const a = page.createAnnotation("Text");
+      a.setRect([x, y, x + 20, y + 20]);
+      a.setContents(String(text || ""));
+      a.setColor(color);
+      a.setIcon("Comment");
+      a.update();
+    } finally { page.destroy(); }
+  }
+
+  annotations(pageIdx) {
+    const page = this.doc.loadPage(pageIdx);
+    try {
+      return page.getAnnotations().map((a, id) => {
+        let text = "";
+        try { text = a.getContents() || ""; } catch {}
+        return { id, type: a.getType(), text };
+      });
+    } finally { page.destroy(); }
+  }
+
+  deleteAnnotation(pageIdx, id) {
+    const page = this.doc.loadPage(pageIdx);
+    try {
+      const a = page.getAnnotations()[id];
+      if (!a) throw new Error("Annotation introuvable.");
+      page.deleteAnnotation(a);
+    } finally { page.destroy(); }
+  }
+
+  // ---------- Filigrane ----------
+  /** Texte en diagonale, semi-transparent, centré sur chaque page choisie. */
+  async watermark({ text, pages, opacity = 0.18, color = [0.45, 0.45, 0.45], angle = 45 }) {
+    text = String(text || "").replace(/\s+/g, " ").trim();
+    if (!text) throw new Error("Saisissez le texte du filigrane.");
+    const unicode = [...text].some((ch) => ch.codePointAt(0) > 255);
+    const rec = await this._font("sans", true, false, unicode);
+    let shown;
+    if (rec.cid) {
+      shown = "<";
+      for (const ch of text) {
+        const gid = rec.font.encodeCharacter(ch.codePointAt(0));
+        if (!gid || gid > 0xFFFF) throw new Error(`La police du filigrane ne contient pas le caractère « ${ch} ».`);
+        shown += gid.toString(16).padStart(4, "0");
+      }
+      shown = enc(shown + "> Tj\n");
+    } else {
+      shown = new Uint8Array([...enc("("), ...winAnsi(text), ...enc(") Tj\n")]);
+    }
+    const gs = this.doc.newDictionary();
+    gs.put("Type", this.doc.newName("ExtGState"));
+    gs.put("ca", this.doc.newReal(opacity));
+    gs.put("CA", this.doc.newReal(opacity));
+    const gsRef = this.doc.addObject(gs), gsName = `GSw${this.tag}${++uid}`;
+    const unit = this._width(rec.font, text, 1);
+    const rad = (angle * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad), ac = Math.abs(cos), as = Math.abs(sin);
+    const [r, g, b] = color;
+    for (const i of pages) {
+      const { w, h } = this.pageSize(i);
+      const size = Math.min(160, (0.82 * w) / (unit * ac + as), (0.82 * h) / (unit * as + ac));
+      const tw = unit * size;
+      // Point de départ de la ligne de base : le milieu du texte tombe au centre de la page.
+      const x = w / 2 - (tw / 2) * cos + 0.35 * size * sin;
+      const y = h / 2 + (tw / 2) * sin + 0.35 * size * cos;
+      const head = enc(`q /${gsName} gs ${num(r)} ${num(g)} ${num(b)} rg BT /${rec.name} ${num(size)} Tf ${num(cos)} ${num(-sin)} ${num(-sin)} ${num(-cos)} ${num(x)} ${num(y)} Tm `);
+      const tail = enc("ET Q\n");
+      const body = new Uint8Array(head.length + shown.length + tail.length);
+      body.set(head, 0); body.set(shown, head.length); body.set(tail, head.length + shown.length);
+      this._append(i, body, { fonts: { [rec.name]: rec.obj }, gstates: { [gsName]: gsRef } });
+    }
+  }
+
   // ---------- Formulaires ----------
   widgets(i) {
     const page = this.doc.loadPage(i);
@@ -1124,6 +1229,110 @@ export class Engine {
           rect: w.getRect(),
         };
       });
+    } finally { page.destroy(); }
+  }
+
+  /** Nouveau champ de formulaire tracé sur la page : "text", "multiline" ou "checkbox". Renvoie son nom. */
+  addField(pageIdx, rect, { type = "text", name = "" } = {}) {
+    const doc = this.doc;
+    const page = doc.loadPage(pageIdx);
+    const po = page.getObject();
+    const T = invert(page.getTransform());
+    page.destroy();
+    const at = (x, y) => [T[0] * x + T[2] * y + T[4], T[1] * x + T[3] * y + T[5]];
+    const [ax, ay] = at(rect[0], rect[1]), [bx, by] = at(rect[2], rect[3]);
+    const r = [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+    const w = r[2] - r[0], h = r[3] - r[1];
+    const nm = (v) => doc.newName(v);
+    const arr = (list) => { const a = doc.newArray(); for (const v of list) a.push(doc.newReal(v)); return a; };
+
+    // Formulaire du document (créé s'il n'existe pas) avec les polices Helvetica et ZapfDingbats.
+    const root = doc.getTrailer().get("Root");
+    let form = root.get("AcroForm");
+    if (!form.isDictionary()) { form = doc.addObject(doc.newDictionary()); root.put("AcroForm", form); }
+    let fields = form.get("Fields");
+    if (!fields.isArray()) { fields = doc.newArray(); form.put("Fields", fields); }
+    let dr = form.get("DR");
+    if (!dr.isDictionary()) { dr = doc.newDictionary(); form.put("DR", dr); }
+    let fonts = dr.get("Font");
+    if (!fonts.isDictionary()) { fonts = doc.newDictionary(); dr.put("Font", fonts); }
+    const base = (key, font, encoding) => {
+      if (!fonts.get(key).isNull()) return fonts.get(key);
+      const f = doc.newDictionary();
+      f.put("Type", nm("Font")); f.put("Subtype", nm("Type1")); f.put("BaseFont", nm(font));
+      if (encoding) f.put("Encoding", nm(encoding));
+      const ref = doc.addObject(f); fonts.put(key, ref); return ref;
+    };
+    base("Helv", "Helvetica", "WinAnsiEncoding");
+    const zadb = base("ZaDb", "ZapfDingbats");
+    if (form.get("DA").isNull()) form.put("DA", doc.newString("/Helv 0 Tf 0 g"));
+
+    // Nom unique parmi les champs du document.
+    const taken = new Set();
+    for (let k = 0; k < fields.length; k++) { try { taken.add(fields.get(k).get("T").asString()); } catch {} }
+    const stem = String(name || "").replace(/\s+/g, " ").trim().replace(/\./g, "_") || (type === "checkbox" ? "case" : "champ");
+    let unique = stem;
+    for (let n = 2; taken.has(unique); n++) unique = `${stem}_${n}`;
+
+    const wd = doc.newDictionary();
+    wd.put("Type", nm("Annot")); wd.put("Subtype", nm("Widget"));
+    wd.put("Rect", arr(r)); wd.put("F", doc.newInteger(4)); wd.put("P", po);
+    wd.put("T", doc.newString(unique));
+    const mk = doc.newDictionary(); mk.put("BC", arr([0.45, 0.45, 0.45]));
+    if (type === "checkbox") {
+      wd.put("FT", nm("Btn")); wd.put("V", nm("Off")); wd.put("AS", nm("Off"));
+      wd.put("DA", doc.newString("/ZaDb 0 Tf 0 g"));
+      mk.put("CA", doc.newString("4"));
+      // Apparences « Yes » (coche) et « Off » dessinées ici : tous les lecteurs les affichent.
+      const frame = `0.45 0.45 0.45 RG 1 w 0.5 0.5 ${num(w - 1)} ${num(h - 1)} re S\n`;
+      const size = Math.min(w, h) * 0.78;
+      const tick = `q BT 0 g /ZaDb ${num(size)} Tf ${num((w - 0.846 * size) / 2)} ${num((h - 0.7 * size) / 2)} Td (4) Tj ET Q\n`;
+      const xform = (ops) => {
+        const d = doc.newDictionary(), res = doc.newDictionary(), rf = doc.newDictionary();
+        d.put("Type", nm("XObject")); d.put("Subtype", nm("Form")); d.put("BBox", arr([0, 0, w, h]));
+        rf.put("ZaDb", zadb); res.put("Font", rf); d.put("Resources", res);
+        return doc.addStream(enc(ops), d);
+      };
+      const n = doc.newDictionary(); n.put("Yes", xform(frame + tick)); n.put("Off", xform(frame));
+      const ap = doc.newDictionary(); ap.put("N", n); wd.put("AP", ap);
+    } else {
+      wd.put("FT", nm("Tx")); wd.put("V", doc.newString(""));
+      const size = type === "multiline" ? 11 : Math.max(6, Math.min(12, Math.round(h * 0.6)));
+      wd.put("DA", doc.newString(`/Helv ${size} Tf 0 g`));
+      if (type === "multiline") wd.put("Ff", doc.newInteger(mupdf.PDFWidget.TX_FIELD_IS_MULTILINE));
+    }
+    wd.put("MK", mk);
+    const ref = doc.addObject(wd);
+    let annots = po.get("Annots");
+    if (!annots.isArray()) { annots = doc.newArray(); po.put("Annots", annots); }
+    annots.push(ref); fields.push(ref);
+
+    // Apparence du champ texte calculée par MuPDF (cadre et police).
+    if (type !== "checkbox") {
+      const fresh = doc.loadPage(pageIdx);
+      try {
+        const widget = fresh.getWidgets().find((x) => { try { return x.getName() === unique; } catch { return false; } });
+        widget?.update();
+      } finally { fresh.destroy(); }
+    }
+    return unique;
+  }
+
+  deleteField(pageIdx, id) {
+    const doc = this.doc, page = doc.loadPage(pageIdx);
+    try {
+      const widget = page.getWidgets()[id];
+      if (!widget) throw new Error("Champ de formulaire introuvable.");
+      const obj = widget.getObject();
+      // Retirer aussi le champ de la liste du formulaire.
+      const fields = doc.getTrailer().get("Root").get("AcroForm").get("Fields");
+      if (fields.isArray() && obj.isIndirect()) {
+        for (let k = fields.length - 1; k >= 0; k--) {
+          const f = fields.get(k);
+          if (f.isIndirect() && f.asIndirect() === obj.asIndirect()) fields.delete(k);
+        }
+      }
+      page.deleteAnnotation(widget);
     } finally { page.destroy(); }
   }
 
