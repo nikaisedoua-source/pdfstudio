@@ -1,7 +1,7 @@
 // Espace d'impression de PDF Studio : calculs en arrière-plan (imposition, couleurs,
 // aperçus, couverture d'encre) pour garder l'écran fluide, même sur des centaines de pages.
 // Le récepteur est posé tout de suite : MuPDF met un moment à démarrer.
-const ready = Promise.all([import("./vendor/mupdf.js"), import("./print-engine.js?v=1")]);
+const ready = Promise.all([import("./vendor/mupdf.js"), import("./print-engine.js?v=2")]);
 
 self.onmessage = async ({ data }) => {
   const { id, op, args } = data;

@@ -5,6 +5,8 @@ import * as mupdf from "../vendor/mupdf.js";
 import {
   DEFAULT_PROFILE, PAPERS, MM, LAYOUTS, COLOR_MODES, parseRange, hexOf, rgbOf, colorTransform,
   planSheets, buildPrintPdf, inkCoverage, estimateCost, duplexTestPdf, runPrintOp,
+  rotationPlan, sanitizeSettings, readPrintSettings, embedPrintSettings, preflight, colorChartPdf, renderSidePng,
+  PRINTER_PRESETS, DRIVER_TIPS, COLOR_PRESETS, CHART_TEXT,
 } from "../print-engine.js";
 
 const root = new URL("../", import.meta.url);
@@ -122,6 +124,94 @@ assert.ok(inkEco < inkColor, "l’économie d’encre réduit la couverture");
 // Erreurs lisibles
 assert.throws(() => buildPrintPdf(mupdf, guide, { pages: [999] }), /Aucune page à imprimer/);
 
+// ---- Rotation des pages ----
+{
+  const d = open(guide).asPDF();
+  assert.deepEqual([...rotationPlan(d, [0, 1], { rotation: 90 })], [[0, 90], [1, 90]]);
+  assert.deepEqual([...rotationPlan(d, [0, 1], { rotation: 0, rotatePages: { 1: 270 } })], [[1, 270]]);
+  assert.equal(rotationPlan(d, [0, 1], { rotation: "auto", layout: "1" }).size, 0, "auto ne tourne rien en 1 page par feuille");
+  assert.equal(rotationPlan(d, [0, 1], { rotation: "auto", layout: "booklet" }).size, 0, "pages portrait déjà droites dans un livret");
+  d.destroy();
+}
+{
+  const turned = buildPrintPdf(mupdf, guide, { layout: "1", duplex: false, pages: [0], rotation: 90 });
+  assert.ok(turned.sheetSizes[0].w > turned.sheetSizes[0].h, "une page portrait tournée de 90° sort en paysage");
+  const perPage = buildPrintPdf(mupdf, guide, { layout: "1", duplex: false, pages: [0, 1], rotatePages: { 1: 90 } });
+  assert.ok(perPage.sheetSizes[0].h > perPage.sheetSizes[0].w && perPage.sheetSizes[1].w > perPage.sheetSizes[1].h, "rotation page par page");
+  assert.deepEqual(perPage.sides.map((s) => s.pages), [[0], [1]], "chaque face connaît ses pages source");
+}
+
+// ---- Réglages fins des couleurs ----
+{
+  const bright = colorTransform({ adjust: { bright: 40 } });
+  assert.equal(bright.active, true);
+  assert.ok(bright.vector([0.4, 0.4, 0.4], false)[0] > 0.4, "la luminosité éclaircit");
+  assert.deepEqual(colorTransform({ adjust: { ...{ bright: 0 } } }).active, false, "réglages neutres : rien à faire");
+  const cyan = colorTransform({ adjust: { c: 50 } });
+  const out = cyan.vectorCmyk([0.4, 0, 0, 0], false);
+  assert.ok(out && close(out[0], 0.6, 0.01) && out[3] === 0, "le CMJN reste du CMJN, densité du cyan augmentée");
+  assert.equal(colorTransform({ mode: "gray", adjust: { c: 10 } }).vectorCmyk([0.4, 0, 0, 0], false), null, "en gris, conversion RVB");
+  const light = coverOf(buildPrintPdf(mupdf, guide, { layout: "1", duplex: false, pages: [0], color: { adjust: { bright: 50 } } }).bytes);
+  assert.ok(light < inkColor, "plus lumineux : moins d’encre");
+}
+for (const p of COLOR_PRESETS) assert.ok(p.id && p.name && p.adjust, `profil couleur ${p.id}`);
+for (const p of PRINTER_PRESETS) {
+  assert.ok(DRIVER_TIPS[p.tip], `conseil de pilote pour ${p.id}`);
+  assert.ok(COLOR_PRESETS.some((c) => c.id === p.colorProfile), `profil couleur de ${p.id}`);
+  assert.ok(["auto", "manual", "none"].includes(p.duplex) && p.margin >= 0 && p.margin <= 20, `réglages de ${p.id}`);
+}
+
+// ---- Fond perdu automatique (miroir) ----
+{
+  const r = buildPrintPdf(mupdf, guide, { destination: "pro", pages: [0], pro: { autoBleed: 3 } });
+  assert.match(r.warnings.join(" "), /Fond perdu de 3 mm ajouté/);
+  const d = open(r.bytes).asPDF();
+  const num = (o) => { const a = []; for (let i = 0; i < 4; i++) a.push(o.get(i).asNumber()); return a; };
+  const trim = num(d.findPage(0).get("TrimBox")), bleed = num(d.findPage(0).get("BleedBox"));
+  assert.ok(close(trim[0] - bleed[0], 3 * MM, 0.01) && close(bleed[2] - trim[2], 3 * MM, 0.01), "BleedBox à 3 mm du format fini");
+  d.destroy();
+}
+
+// ---- Réglages joints au PDF ----
+{
+  const settings = { name: "Couverture", layout: "2", rotation: 90, rotatePages: { 2: 180, x: 5 }, color: { mode: "eco", strength: 0.3, map: [{ from: "#112233", to: "#FFFFFF" }, { from: "rouge", to: "#000000" }], adjust: { bright: 12, sat: 400 } }, pro: { autoBleed: 3 }, pirate: true };
+  const clean = sanitizeSettings(settings);
+  assert.equal(clean.pirate, undefined, "clés inconnues ignorées");
+  assert.deepEqual(clean.rotatePages, { 2: 180 });
+  assert.deepEqual(clean.color.map, [{ from: "#112233", to: "#ffffff" }]);
+  assert.equal(clean.color.adjust.sat, 100, "valeurs bornées");
+  const withSettings = embedPrintSettings(mupdf, guide, settings);
+  assert.equal(pageCount(withSettings), guidePages, "le PDF d’origine est intact");
+  assert.ok(withSettings.length > guide.length && withSettings.length < guide.length + 4096, "ajout en fin de fichier");
+  assert.deepEqual(readPrintSettings(mupdf, withSettings), clean);
+  assert.equal(readPrintSettings(mupdf, guide), null);
+  assert.equal(readPrintSettings(mupdf, new Uint8Array([1, 2, 3])), null, "fichier illisible : pas de réglages");
+}
+
+// ---- Contrôle avant impression ----
+{
+  const rep = preflight(mupdf, smoke);
+  assert.ok(Array.isArray(rep.items) && rep.items.length >= 6 && rep.checked === pageCount(smoke));
+  assert.ok(rep.items.every((i) => ["ok", "info", "warn", "error"].includes(i.level) && typeof i.text === "string"));
+  assert.match(rep.items.map((i) => i.text).join(" "), /Polices non incorporées : Helvetica/);
+  const g = preflight(mupdf, guide, { pages: [0], limit: 1 });
+  assert.equal(g.checked, 1);
+  assert.match(g.items.find((i) => i.level === "ok" && /polices/.test(i.text))?.text || "", /Toutes les polices sont incorporées/);
+}
+
+// ---- Planche de couleurs et aperçu des encres ----
+assert.equal(pageCount(colorChartPdf(mupdf, "A4", ["#1c7ed6", { hex: "#ff0000" }, "pas une couleur"])), 1);
+assert.equal(pageCount(colorChartPdf(mupdf, "A5")), 1, "en A5, la planche passe en A4");
+assert.ok(CHART_TEXT.includes("Planche de couleurs"));
+{
+  const d = open(buildPrintPdf(mupdf, guide, { layout: "1", duplex: false, pages: [0] }).bytes);
+  for (const view of ["color", "c", "m", "y", "k", "tac"]) {
+    const png = renderSidePng(mupdf, d, 0, 120, view);
+    assert.deepEqual([...png.slice(1, 4)], [0x50, 0x4e, 0x47], `aperçu ${view}`);
+  }
+  d.destroy();
+}
+
 // ---- Coût ----
 assert.deepEqual(estimateCost({ paperCost: 0, inkCost: 0 }, { sheets: 3, sides: 6, average: 0.05 }), { paper: 0, ink: 0, total: 0, known: false });
 const cost = estimateCost({ paperCost: 25, inkCost: 10 }, { sheets: 4, sides: 8, average: 0.1 });
@@ -144,6 +234,12 @@ const png = runPrintOp(mupdf, "render", { index: 0, width: 200 }).png;
 assert.deepEqual([...png.slice(1, 4)], [0x50, 0x4e, 0x47], "aperçu PNG");
 assert.ok(runPrintOp(mupdf, "colors", {}).length > 0, "couleurs du document trouvées");
 assert.equal(pageCount(runPrintOp(mupdf, "test", { paper: "A4" }).bytes), 2);
+assert.ok(runPrintOp(mupdf, "render", { index: 0, width: 100, view: "tac" }).png.length > 100);
+assert.ok(runPrintOp(mupdf, "preflight", {}).items.length > 0);
+assert.equal(pageCount(runPrintOp(mupdf, "chart", { paper: "A4", labels: { "Planche de couleurs": "Colour chart" }, opts: { color: { adjust: { sat: 20 } } } }).bytes), 1);
+const embedded = runPrintOp(mupdf, "embed", { settings: { layout: "booklet" } }).bytes;
+assert.deepEqual(runPrintOp(mupdf, "readSettings", { bytes: embedded }), { layout: "booklet" });
+assert.equal(runPrintOp(mupdf, "readSettings", {}), null);
 assert.throws(() => runPrintOp(mupdf, "inconnue", {}), /Opération inconnue/);
 
 console.log("print.test : OK");

@@ -1,10 +1,12 @@
 // PDF Studio — « Espace d'impression ».
 // Aperçu feuille par feuille de ce qui sortira de l'imprimante (recto, verso, vue à
 // contre-jour), profils d'imprimante avec calibrage du recto verso, pages par feuille,
-// livret, affiche, couleurs (texte noir pur, gris, économie d'encre, remplacement de
-// couleurs), repères pour l'imprimeur et estimation de l'encre et du coût.
+// livret, affiche, rotation des pages, couleurs (texte noir pur, gris, économie d'encre,
+// remplacement de couleurs, profils couleur et réglages fins), préréglages par marque,
+// repères, fond perdu et contrôle avant impression pour l'imprimeur, séparations d'encres,
+// réglages joints au PDF pour réimprimer à l'identique, estimation de l'encre et du coût.
 // Les calculs tournent dans print-worker.js ; rien ne quitte l'appareil.
-import { DEFAULT_PROFILE, MM, PAPERS, estimateCost, parseRange } from "./print-engine.js?v=1";
+import { CHART_TEXT, COLOR_PRESETS, DEFAULT_PROFILE, DRIVER_TIPS, MM, NEUTRAL_ADJUST, PAPERS, PRINTER_PRESETS, estimateCost, parseRange, sanitizeSettings } from "./print-engine.js?v=2";
 
 const $ = (s, root = document) => root.querySelector(s);
 const A = window.Atelier;
@@ -90,6 +92,20 @@ dialog#printDlg{width:100%;max-width:min(96vw,1240px);max-height:94vh;overflow:a
 #printDlg .book-footer #prPrint{min-width:220px}
 #printDlg .br-info{background:color-mix(in srgb,var(--app) 9%,var(--surface));color:var(--ink)}
 #printDlg .pr-frame{position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none}
+#printDlg .pr-nav select{height:32px;width:auto;padding-left:10px;font-size:13px}
+.pr-ibtn .flip{transform:scaleX(-1)}
+.pr-fine{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font:500 12.5px/1 var(--ui);color:var(--ink2)}
+.pr-fine input{width:100%}
+.pr-fine output{min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.pr-tipline{display:flex;gap:6px;align-items:flex-start}
+.pr-tipline svg{flex:none;width:14px;height:14px;margin-top:1px}
+.pr-report{display:grid;gap:6px;margin:0;padding:var(--s3);list-style:none;border-radius:var(--r2);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.pr-report li{display:grid;grid-template-columns:18px 1fr;gap:8px;font:400 12.5px/17px var(--ui);color:var(--ink)}
+.pr-report li b{font-weight:700;text-align:center}
+.pr-report li small{grid-column:2;color:var(--muted)}
+.pr-report .ok b{color:#2f9e44}.pr-report .info b{color:var(--app)}.pr-report .warn b{color:#e8590c}.pr-report .error b{color:#e03131}
+.pr-report h4{margin:0 0 2px;font:600 12.5px/16px var(--ui);color:var(--ink);display:flex;justify-content:space-between}
+.pr-notice{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 @media (max-width:900px){.pr-body{grid-template-columns:1fr;padding:var(--s3) var(--s4)}.pr-view{position:static}.pr-stage{height:52vh}}
 `;
 document.head.append(Object.assign(document.createElement("style"), { textContent: css }));
@@ -125,16 +141,22 @@ dialog.innerHTML = `
         <button type="button" class="pr-ibtn" id="prNext" aria-label="Feuille suivante">${icon("chevron-right")}</button>
         <div class="pr-seg" id="prFace" role="radiogroup" aria-label="Face"><button type="button" role="radio" data-face="front" aria-checked="true">Recto</button><button type="button" role="radio" data-face="back" aria-checked="false">Verso</button></div>
         <label class="pr-check" title="Superpose l’autre face, comme une feuille tenue devant une lampe"><input type="checkbox" id="prLight">À contre-jour</label>
+        <button type="button" class="pr-ibtn" id="prRotPage" title="Faire pivoter les pages de cette face de 90°" aria-label="Faire pivoter les pages de cette face de 90°">${icon("rotate-ccw").replace('class="ic"', 'class="ic flip"')}</button>
+        <select id="prViewSel" aria-label="Aperçu des encres" title="Aperçu des encres : une plaque à la fois, ou l’encre totale"><option value="color">Couleurs</option><option value="c">Cyan</option><option value="m">Magenta</option><option value="y">Jaune</option><option value="k">Noir</option><option value="tac">Encre totale</option></select>
       </div>
       <ul class="pr-chips" id="prSummary" role="status" aria-live="polite"></ul>
+      <div id="prNotice"></div>
       <div id="prWarn"></div>
+      <div id="prReport"></div>
     </div>
     <div class="pr-side">
       <section class="pr-sec">
         <h3>Imprimante</h3>
         <div class="pr-row"><select id="prProfile" aria-label="Profil d’imprimante"></select><button type="button" class="pr-btn" id="prEdit" aria-expanded="false">${icon("settings-2")}<span>Régler</span></button></div>
         <p class="pr-help" id="prProfileHelp"></p>
+        <p class="pr-help pr-tipline" id="prDriverTip" hidden></p>
         <div class="pr-box" id="prBox" hidden>
+          <label class="pr-f">Marque et modèle<small>Réglages de départ adaptés, à affiner avec la page test</small><select id="pfBrand"></select></label>
           <label class="pr-f">Nom du profil<input type="text" id="pfName" autocomplete="off" maxlength="40"></label>
           <div class="pr-grid2">
             <label class="pr-f">Recto verso<select id="pfDuplex"><option value="auto">Automatique</option><option value="manual">Manuel (2 passes)</option><option value="none">Non disponible</option></select></label>
@@ -172,14 +194,33 @@ dialog.innerHTML = `
         <div class="pr-grid2">
           <label class="pr-f">Papier<select id="prPaper">${Object.entries(PAPERS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join("")}</select></label>
           <label class="pr-f" id="prScaleWrap">Taille<select id="prScale"><option value="fit">Adapter à la feuille</option><option value="actual">Taille réelle (100 %)</option></select></label>
+          <label class="pr-f">Rotation<select id="prRot"><option value="auto">Automatique</option><option value="0">Aucune</option><option value="90">90° à droite</option><option value="180">180°</option><option value="270">90° à gauche</option></select></label>
           <label class="pr-f" id="prPosterWrap" hidden>Affiche<select id="prPoster"><option value="2">2 × 2 feuilles</option><option value="3">3 × 3 feuilles</option><option value="4">4 × 4 feuilles</option></select></label>
         </div>
         <label class="pr-check"><input type="checkbox" id="prDuplex">Recto verso</label>
+        <button type="button" class="pr-link" id="prRotReset" hidden>Annuler les rotations page par page</button>
       </section>
       <section class="pr-sec">
         <h3>Couleurs</h3>
         <div class="pr-modes" id="prModes" role="radiogroup" aria-label="Couleurs">${MODES.map(([v, l, h, bg]) => `<button type="button" class="pr-mode" role="radio" data-v="${v}" aria-checked="false"><i style="background:${bg}"></i><span>${l}</span><small>${h}</small></button>`).join("")}</div>
         <label class="pr-range" id="prEcoWrap" hidden>Économie<input type="range" id="prEco" min="15" max="75" step="5" aria-label="Intensité de l’économie d’encre"><output id="prEcoVal"></output></label>
+        <div class="pr-sub"><span>Profil couleur</span><button type="button" class="pr-link" id="prFineBtn" aria-expanded="false">Réglages fins</button></div>
+        <select id="prCProfile" aria-label="Profil couleur"></select>
+        <div class="pr-box" id="prFine" hidden>
+          <div class="pr-fine" id="prSliders"></div>
+          <div class="pr-btns">
+            <button type="button" class="pr-btn sm" id="prCSave">${icon("plus")}<span>Enregistrer</span></button>
+            <button type="button" class="pr-btn sm" id="prCDel" hidden>${icon("trash-2")}<span>Supprimer</span></button>
+            <button type="button" class="pr-btn sm" id="prCReset">Neutre</button>
+          </div>
+          <div class="pr-btns">
+            <button type="button" class="pr-btn sm" id="prChart">${icon("printer")}<span>Planche de couleurs</span></button>
+            <button type="button" class="pr-btn sm" id="prCExport">${icon("download")}<span>Exporter</span></button>
+            <button type="button" class="pr-btn sm" id="prCImport">${icon("upload")}<span>Importer</span></button>
+          </div>
+          <p class="pr-help">Imprimez la planche, comparez, ajustez : le profil est retenu pour cette imprimante.</p>
+          <input type="file" id="prCFile" accept=".json,application/json" hidden>
+        </div>
         <div id="prSwWrap" hidden>
           <div class="pr-sub"><span>Couleurs du document</span><small>cliquez pour remplacer</small></div>
           <div class="pr-swatches" id="prSwatches" style="margin-top:8px"></div>
@@ -195,7 +236,10 @@ dialog.innerHTML = `
           <label class="pr-check"><input type="checkbox" id="prMarks" checked>Traits de coupe et repères de calage</label>
           <label class="pr-check"><input type="checkbox" id="prBar" checked>Gamme de contrôle des couleurs</label>
           <label class="pr-check"><input type="checkbox" id="prInfo" checked>Ligne d’informations (nom, page, format, date)</label>
+          <label class="pr-f">Fond perdu automatique<small>Si le PDF n’en a pas : les bords sont reflétés en miroir</small><select id="prBleed"><option value="0">Aucun</option><option value="3">3 mm</option><option value="5">5 mm</option></select></label>
+          <div class="pr-btns"><button type="button" class="pr-btn sm" id="prCheck">${icon("eye")}<span>Contrôle avant impression</span></button></div>
         </div>
+        <button type="button" class="pr-link" id="prEmbed" title="Le PDF d’origine, avec ces réglages joints : il se réimprimera à l’identique dans PDF Studio, ici ou chez un autre utilisateur.">Enregistrer le PDF avec ces réglages</button>
       </section>
     </div>
   </div>
@@ -209,36 +253,64 @@ const ui = Object.fromEntries([
   "pfPaper", "pfInk", "pfCur", "pfNew", "pfDel", "prRange", "prCopies", "prLayout", "prPaper", "prScaleWrap", "prScale", "prPosterWrap", "prPoster", "prDuplex",
   "prModes", "prEcoWrap", "prEco", "prEcoVal", "prSwWrap", "prSwatches", "prSwReset", "prSwPick", "prDest", "prProBox", "prMarks", "prBar", "prInfo",
   "prTip", "prDownload", "prPrint", "prPrintLabel",
+  "prRotPage", "prViewSel", "prNotice", "prReport", "pfBrand", "prDriverTip", "prRot", "prRotReset", "prFineBtn", "prCProfile", "prFine", "prSliders",
+  "prCSave", "prCDel", "prCReset", "prChart", "prCExport", "prCImport", "prCFile", "prBleed", "prCheck", "prEmbed",
 ].map((id) => [id, $(`#${id}`, dialog)]));
 
 // ---------------------------------------------------------------------------
 // Préférences : profils d'imprimante et derniers réglages
 // ---------------------------------------------------------------------------
 
+// Profils couleur : réglages fins (−100…100), mode et intensité facultatifs.
+const SLIDERS = [["bright", "Luminosité"], ["contrast", "Contraste"], ["sat", "Saturation"], ["c", "Cyan"], ["m", "Magenta"], ["y", "Jaune"], ["k", "Noir"]];
+function cleanAdjust(a) {
+  const out = {};
+  for (const key of Object.keys(NEUTRAL_ADJUST)) { const v = Number(a?.[key]); out[key] = Number.isFinite(v) ? Math.max(-100, Math.min(100, Math.round(v))) : 0; }
+  return out;
+}
+function cleanColorProfile(p) {
+  if (!p || typeof p !== "object" || typeof p.name !== "string" || !p.name.trim()) return null;
+  const out = { id: typeof p.id === "string" && /^u[\w-]{1,30}$/.test(p.id) ? p.id : `u${Math.random().toString(36).slice(2, 10)}`, name: p.name.trim().slice(0, 40), adjust: cleanAdjust(p.adjust) };
+  if (["original", "blacktext", "gray", "eco"].includes(p.mode)) out.mode = p.mode;
+  if (Number.isFinite(p.eco)) out.eco = Math.max(15, Math.min(75, Math.round(p.eco)));
+  return out;
+}
+const sameAdjust = (a, b) => Object.keys(NEUTRAL_ADJUST).every((k) => (a?.[k] || 0) === (b?.[k] || 0));
+const colorProfiles = () => [...COLOR_PRESETS.map((p) => ({ ...p, builtin: true, adjust: { ...NEUTRAL_ADJUST, ...p.adjust } })), ...S.colorProfiles];
+const colorProfileById = (id) => colorProfiles().find((p) => p.id === id) || null;
+const colorProfileName = (p) => (p?.builtin ? t(p.name) : p?.name || "");
+/** Chez l'imprimeur, les profils intégrés (pensés pour une imprimante de bureau) ne s'appliquent pas :
+ *  l'imprimeur calibre sa machine. Les réglages personnels, eux, sont conservés. */
+const builtinSkipped = () => S.dest === "pro" && !!colorProfileById(S.colorProfile)?.builtin && S.colorProfile !== "neutral";
+const effectiveAdjust = () => (builtinSkipped() ? { ...NEUTRAL_ADJUST } : { ...S.adjust });
+
 const S = {
   profiles: [{ ...DEFAULT_PROFILE }],
   current: "default",
   layout: "1", paper: "A4", scale: "fit", poster: 2, duplex: true,
-  mode: "original", eco: 45, dest: "printer", pro: { marks: true, colorBar: true, info: true },
+  mode: "original", eco: 45, dest: "printer", pro: { marks: true, colorBar: true, info: true, autoBleed: 0 },
+  rotation: "auto", adjust: { ...NEUTRAL_ADJUST }, colorProfile: "neutral", colorProfiles: [],
 };
 try {
   const p = JSON.parse(localStorage.getItem(PREFS) || "{}");
   if (Array.isArray(p.profiles) && p.profiles.length) S.profiles = p.profiles.map((x) => ({ ...DEFAULT_PROFILE, ...x }));
-  for (const k of ["current", "layout", "paper", "scale", "poster", "duplex", "mode", "eco", "dest"]) if (p[k] !== undefined) S[k] = p[k];
+  for (const k of ["current", "layout", "paper", "scale", "poster", "duplex", "mode", "eco", "dest", "rotation", "colorProfile"]) if (p[k] !== undefined) S[k] = p[k];
   if (p.pro && typeof p.pro === "object") S.pro = { ...S.pro, ...p.pro };
+  if (p.adjust && typeof p.adjust === "object") S.adjust = { ...NEUTRAL_ADJUST, ...cleanAdjust(p.adjust) };
+  if (Array.isArray(p.colorProfiles)) S.colorProfiles = p.colorProfiles.map(cleanColorProfile).filter(Boolean).slice(0, 40);
 } catch { /* préférences facultatives */ }
 if (!PAPERS[S.paper]) S.paper = "A4";
 const profile = () => S.profiles.find((p) => p.id === S.current) || S.profiles[0];
 
 function savePrefs() {
   try {
-    const { profiles, current, layout, paper, scale, poster, duplex, mode, eco, dest, pro } = S;
-    localStorage.setItem(PREFS, JSON.stringify({ profiles, current, layout, paper, scale, poster, duplex, mode, eco, dest, pro }));
+    const { profiles, current, layout, paper, scale, poster, duplex, mode, eco, dest, pro, rotation, adjust, colorProfile, colorProfiles } = S;
+    localStorage.setItem(PREFS, JSON.stringify({ profiles, current, layout, paper, scale, poster, duplex, mode, eco, dest, pro, rotation, adjust, colorProfile, colorProfiles }));
   } catch { /* stockage plein ou interdit */ }
 }
 
 // Document en cours et réglages propres à ce document.
-const D = { bytes: null, name: "", password: null, token: 0, count: 0, colors: null, map: [], manualStep: 0 };
+const D = { bytes: null, name: "", password: null, token: 0, count: 0, colors: null, map: [], manualStep: 0, rotatePages: {}, view: "color", embedded: null };
 
 // ---------------------------------------------------------------------------
 // Worker (avec repli dans la page)
@@ -250,7 +322,7 @@ let localEngine = null;
 const sent = { worker: 0, local: 0 };
 
 async function runLocal(op, args) {
-  localEngine ||= Promise.all([import("./vendor/mupdf.js"), import("./print-engine.js?v=1")]);
+  localEngine ||= Promise.all([import("./vendor/mupdf.js"), import("./print-engine.js?v=2")]);
   const [mupdf, engine] = await localEngine;
   if (op !== "source" && op !== "test" && sent.local !== D.token) { engine.runPrintOp(mupdf, "source", { bytes: D.bytes, password: D.password }); sent.local = D.token; }
   return engine.runPrintOp(mupdf, op, args);
@@ -268,7 +340,7 @@ async function call(op, args = {}) {
   if (worker === null) return runLocal(op, args);
   if (!worker) {
     try {
-      worker = new Worker(new URL("./print-worker.js?v=1", import.meta.url), { type: "module" });
+      worker = new Worker(new URL("./print-worker.js?v=2", import.meta.url), { type: "module" });
       worker.onmessage = ({ data }) => {
         const job = jobs.get(data.id);
         if (!job) return;
@@ -314,9 +386,11 @@ function jobOptions() {
     duplex: S.duplex && duplexAllowed && S.layout !== "poster",
     copies: Math.max(1, Math.min(99, Math.round(Number(ui.prCopies.value) || 1))),
     profile: pf,
-    color: { mode: S.mode, strength: S.eco / 100, map: D.map },
+    color: { mode: S.mode, strength: S.eco / 100, map: D.map, adjust: effectiveAdjust() },
+    rotation: S.rotation === "auto" ? "auto" : Number(S.rotation) || 0,
+    rotatePages: { ...D.rotatePages },
     destination: S.dest,
-    pro: { marks: S.pro.marks, colorBar: S.pro.colorBar, info: S.pro.info },
+    pro: { marks: S.pro.marks, colorBar: S.pro.colorBar, info: S.pro.info, autoBleed: Number(S.pro.autoBleed) || 0 },
     name: cleanName(D.name),
   };
 }
@@ -359,7 +433,7 @@ async function sideUrl(index) {
   if (sideUrls[index]) return sideUrls[index];
   const stageW = ui.prStage.clientWidth || 600;
   const width = Math.round(Math.min(1500, Math.max(400, stageW * (window.devicePixelRatio || 1))));
-  const { png } = await call("render", { index, width });
+  const { png } = await call("render", { index, width, view: D.view });
   const url = URL.createObjectURL(new Blob([png], { type: "image/png" }));
   sideUrls[index] = url;
   return url;
@@ -434,6 +508,12 @@ function summarize() {
     else if (pf.duplex === "manual") chips.push([t("Recto verso manuel, en 2 passes"), false]);
     else chips.push([r.duplexEdge === "short" ? t("Recto verso, bord court") : t("Recto verso, bord long"), false]);
   }
+  const turned = Object.keys(D.rotatePages).length;
+  if (turned) chips.push([tn("{n0} page(s) pivotée(s)", turned), false]);
+  const cp = colorProfileById(S.colorProfile);
+  if (S.colorProfile === "custom") chips.push([t("Couleurs personnalisées"), false]);
+  else if (builtinSkipped()) chips.push([t("Couleurs d’origine pour l’imprimeur"), false]);
+  else if (cp && cp.id !== "neutral") chips.push([t("Profil couleur : {0}", { 0: colorProfileName(cp) }), false]);
   const cover = Math.max(0, r.average || 0);
   chips.push([tn("Encre ≈ {n0} % par face", fmtNum(cover * 100, cover < 0.1 ? 1 : 0)), false]);
   if (pf.color === false && (r.color || 0) > 0.002 && S.mode !== "gray") chips.push([t("Imprimante noir et blanc : les couleurs sortiront en gris"), false]);
@@ -477,10 +557,28 @@ function renderProfiles() {
   ui.pfCur.value = pf.currency || "";
   ui.pfManual.hidden = pf.duplex !== "manual";
   ui.pfDel.hidden = S.profiles.length < 2;
+  const groups = new Map();
+  for (const b of PRINTER_PRESETS) { if (!groups.has(b.brand)) groups.set(b.brand, []); groups.get(b.brand).push(b); }
+  ui.pfBrand.replaceChildren(Object.assign(document.createElement("option"), { value: "", textContent: t("Autre / non précisé") }),
+    ...[...groups].map(([brand, list]) => {
+      const g = document.createElement("optgroup");
+      g.label = brand === "Autres" ? t("Autres") : brand;
+      g.append(...list.map((b) => Object.assign(document.createElement("option"), { value: b.id, textContent: t(b.name) })));
+      return g;
+    }));
+  const preset = PRINTER_PRESETS.find((b) => b.id === pf.brand);
+  ui.pfBrand.value = preset ? preset.id : "";
+  ui.prDriverTip.hidden = !preset;
+  if (preset) {
+    ui.prDriverTip.innerHTML = `${icon("printer")}<span></span>`;
+    ui.prDriverTip.lastChild.textContent = t(DRIVER_TIPS[preset.tip]);
+  }
   const bits = [pf.color === false ? t("Noir et blanc") : t("Couleur")];
   bits.push(pf.duplex === "auto" ? t("recto verso automatique") : pf.duplex === "manual" ? t("recto verso manuel") : t("recto seul"));
   bits.push(tn("marge {n0} mm", fmtNum(pf.margin, 1)));
   if (pf.versoX || pf.versoY) bits.push(t("verso calé"));
+  const pfColors = colorProfileById(pf.colorProfile);
+  if (pfColors && pfColors.id !== "neutral") bits.push(t("couleurs : {0}", { 0: colorProfileName(pfColors) }));
   ui.prProfileHelp.textContent = bits.join(" · ");
 }
 
@@ -503,6 +601,47 @@ function renderSettings() {
   ui.prMarks.checked = S.pro.marks; ui.prBar.checked = S.pro.colorBar; ui.prInfo.checked = S.pro.info;
   ui.prLayout.querySelectorAll("button").forEach((b) => { b.disabled = S.dest === "pro"; });
   ui.prPaper.disabled = S.dest === "pro";
+  ui.prRot.value = String(S.rotation);
+  ui.prRotReset.hidden = !Object.keys(D.rotatePages).length;
+  ui.prBleed.value = String(S.pro.autoBleed || 0);
+  ui.prViewSel.value = D.view;
+  renderColorProfiles();
+}
+
+function renderColorProfiles() {
+  const list = colorProfiles();
+  const opt = (p) => Object.assign(document.createElement("option"), { value: p.id, textContent: colorProfileName(p) });
+  const items = list.filter((p) => p.builtin).map(opt);
+  const mine = list.filter((p) => !p.builtin);
+  if (mine.length) { const g = document.createElement("optgroup"); g.label = t("Mes profils"); g.append(...mine.map(opt)); items.push(g); }
+  if (S.colorProfile === "custom" || !colorProfileById(S.colorProfile)) items.push(Object.assign(document.createElement("option"), { value: "custom", textContent: t("Personnalisé") }));
+  ui.prCProfile.replaceChildren(...items);
+  ui.prCProfile.value = colorProfileById(S.colorProfile) ? S.colorProfile : "custom";
+  ui.prCDel.hidden = !S.colorProfiles.some((p) => p.id === S.colorProfile);
+  if (!ui.prSliders.childElementCount) {
+    for (const [key, label] of SLIDERS) {
+      const id = `prAdj-${key}`;
+      const l = Object.assign(document.createElement("label"), { htmlFor: id, textContent: t(label) });
+      const r = Object.assign(document.createElement("input"), { type: "range", id, min: -50, max: 50, step: 1 });
+      r.dataset.k = key;
+      const o = document.createElement("output");
+      o.dataset.k = key;
+      ui.prSliders.append(l, r, o);
+    }
+  }
+  ui.prSliders.querySelectorAll("input").forEach((r) => { r.value = S.adjust[r.dataset.k] || 0; });
+  ui.prSliders.querySelectorAll("output").forEach((o) => { const v = S.adjust[o.dataset.k] || 0; o.textContent = v > 0 ? `+${v}` : String(v); });
+}
+
+/** Applique un profil couleur (et le retient pour l'imprimante en cours). */
+function applyColorProfile(id, { remember = true } = {}) {
+  const cp = colorProfileById(id);
+  if (!cp) return;
+  S.colorProfile = cp.id;
+  S.adjust = { ...NEUTRAL_ADJUST, ...cp.adjust };
+  if (cp.mode) S.mode = cp.mode;
+  if (cp.eco) S.eco = cp.eco;
+  if (remember) profile().colorProfile = cp.id;
 }
 
 function updateFooter() {
@@ -533,7 +672,10 @@ radioGroup(ui.prLayout, (v) => {
   pos = 0; renderSettings(); savePrefs(); schedule(0);
 });
 radioGroup(ui.prModes, (v) => { S.mode = v; renderSettings(); savePrefs(); schedule(0); });
-radioGroup(ui.prDest, (v) => { S.dest = v; pos = 0; renderSettings(); savePrefs(); schedule(0); });
+radioGroup(ui.prDest, (v) => {
+  S.dest = v; pos = 0; renderSettings(); savePrefs(); schedule(0);
+  if (v === "pro") runPreflight(); else ui.prReport.replaceChildren();
+});
 ui.prPaper.addEventListener("change", () => { S.paper = ui.prPaper.value; savePrefs(); schedule(0); });
 ui.prScale.addEventListener("change", () => { S.scale = ui.prScale.value; savePrefs(); schedule(0); });
 ui.prPoster.addEventListener("change", () => { S.poster = Number(ui.prPoster.value); pos = 0; savePrefs(); schedule(0); });
@@ -543,6 +685,186 @@ ui.prEco.addEventListener("change", savePrefs);
 for (const [el, key] of [[ui.prMarks, "marks"], [ui.prBar, "colorBar"], [ui.prInfo, "info"]]) el.addEventListener("change", () => { S.pro[key] = el.checked; savePrefs(); schedule(0); });
 ui.prRange.addEventListener("input", () => { pos = 0; schedule(500); });
 ui.prCopies.addEventListener("input", () => schedule(400));
+
+// Rotation : toutes les pages, ou celles de la face affichée.
+ui.prRot.addEventListener("change", () => { S.rotation = ui.prRot.value === "auto" ? "auto" : Number(ui.prRot.value); savePrefs(); schedule(0); });
+ui.prRotPage.addEventListener("click", () => {
+  const s = result?.sides[pos];
+  if (!s?.pages?.length) return;
+  for (const i of new Set(s.pages)) {
+    const d = ((Number(D.rotatePages[i]) || 0) + 90) % 360;
+    if (d) D.rotatePages[i] = d; else delete D.rotatePages[i];
+  }
+  renderSettings(); schedule(0);
+});
+ui.prRotReset.addEventListener("click", () => { D.rotatePages = {}; renderSettings(); schedule(0); });
+
+// Aperçu des encres : couleurs, une plaque, ou l'encre totale.
+ui.prViewSel.addEventListener("change", () => {
+  D.view = ui.prViewSel.value;
+  sideUrls.forEach((u) => u && URL.revokeObjectURL(u));
+  sideUrls = [];
+  showSide();
+  if (D.view === "tac") showMessages([t("Encre totale : plus c’est sombre, plus il y a d’encre. En rouge : au-delà de 300 %, le papier risque de gondoler ou de maculer.")], "info");
+  else if (D.view !== "color") showMessages([t("Aperçu d’une seule encre, comme la plaque d’un imprimeur ou le tambour d’un duplicateur.")], "info");
+});
+
+// Profils couleur et réglages fins.
+ui.prCProfile.addEventListener("change", () => {
+  if (ui.prCProfile.value === "custom") return;
+  applyColorProfile(ui.prCProfile.value);
+  renderSettings(); renderProfiles(); savePrefs(); schedule(0);
+});
+ui.prFineBtn.addEventListener("click", () => {
+  ui.prFine.hidden = !ui.prFine.hidden;
+  ui.prFineBtn.setAttribute("aria-expanded", String(!ui.prFine.hidden));
+});
+ui.prSliders.addEventListener("input", (e) => {
+  const r = e.target;
+  if (!(r instanceof HTMLInputElement)) return;
+  S.adjust = { ...S.adjust, [r.dataset.k]: Number(r.value) };
+  const cp = colorProfileById(S.colorProfile);
+  if (!cp || !sameAdjust(cp.adjust, S.adjust)) S.colorProfile = "custom";
+  const o = ui.prSliders.querySelector(`output[data-k="${r.dataset.k}"]`);
+  if (o) o.textContent = r.value > 0 ? `+${r.value}` : r.value;
+  if (ui.prCProfile.value !== S.colorProfile) renderColorProfiles();
+  schedule(350);
+});
+ui.prSliders.addEventListener("change", savePrefs);
+ui.prCReset.addEventListener("click", () => { applyColorProfile("neutral"); renderSettings(); renderProfiles(); savePrefs(); schedule(0); });
+ui.prCSave.addEventListener("click", () => {
+  const current = colorProfileById(S.colorProfile);
+  const name = prompt(t("Nom du profil couleur :"), current && !current.builtin ? current.name : t("Mon profil couleur"));
+  if (!name?.trim()) return;
+  const existing = S.colorProfiles.find((p) => p.name === name.trim());
+  const cp = cleanColorProfile({ id: existing?.id, name, adjust: S.adjust, mode: S.mode, eco: S.eco });
+  S.colorProfiles = existing ? S.colorProfiles.map((p) => (p === existing ? cp : p)) : [...S.colorProfiles, cp];
+  applyColorProfile(cp.id);
+  renderSettings(); renderProfiles(); savePrefs();
+  showMessages([t("Profil couleur « {0} » enregistré : il est retenu pour l’imprimante « {1} ».", { 0: cp.name, 1: profileName(profile()) })], "info");
+});
+ui.prCDel.addEventListener("click", () => {
+  const cp = S.colorProfiles.find((p) => p.id === S.colorProfile);
+  if (!cp || !confirm(t("Supprimer le profil couleur « {0} » ?", { 0: cp.name }))) return;
+  S.colorProfiles = S.colorProfiles.filter((p) => p !== cp);
+  for (const pf of S.profiles) if (pf.colorProfile === cp.id) pf.colorProfile = "neutral";
+  applyColorProfile("neutral");
+  renderSettings(); renderProfiles(); savePrefs(); schedule(0);
+});
+ui.prCExport.addEventListener("click", () => {
+  const cp = colorProfileById(S.colorProfile);
+  const data = { app: "PDF Studio", type: "profil-couleur", v: 1, name: cp && S.colorProfile !== "custom" ? colorProfileName(cp) : t("Mon profil couleur"), mode: S.mode, eco: S.eco, adjust: S.adjust };
+  const href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href, download: `${cleanName(data.name)}.pdfstudio-couleur.json` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 60_000);
+});
+ui.prCImport.addEventListener("click", () => { ui.prCFile.value = ""; ui.prCFile.click(); });
+ui.prCFile.addEventListener("change", async () => {
+  const file = ui.prCFile.files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > 100_000) throw new Error("big");
+    const data = JSON.parse(await file.text());
+    const cp = cleanColorProfile({ ...data, id: undefined });
+    if (!cp || data.app !== "PDF Studio") throw new Error("format");
+    S.colorProfiles = [...S.colorProfiles.filter((p) => p.name !== cp.name), cp];
+    applyColorProfile(cp.id);
+    renderSettings(); renderProfiles(); savePrefs(); schedule(0);
+    showMessages([t("Profil couleur « {0} » importé.", { 0: cp.name })], "info");
+  } catch {
+    showMessages([t("Ce fichier n’est pas un profil couleur de PDF Studio.")], "error");
+  }
+});
+ui.prChart.addEventListener("click", async () => {
+  ui.prChart.disabled = true;
+  try {
+    let opts;
+    try { opts = jobOptions(); } catch { opts = { profile: profile(), color: { mode: S.mode, strength: S.eco / 100, adjust: { ...S.adjust } } }; }
+    const labels = Object.fromEntries(CHART_TEXT.map((x) => [x, t(x)]));
+    const r = await call("chart", { paper: S.paper, labels, colors: (D.colors || []).map((c) => c.hex).filter((h) => h !== "#ffffff"), opts: { color: { ...opts.color, map: [] }, profile: opts.profile } });
+    printBytes(r.bytes, t("Planche de couleurs"));
+    showMessages([t("Planche envoyée avec le profil couleur actuel. Comparez-la à l’écran, ajustez les réglages fins, puis réimprimez.")], "info");
+  } catch (error) {
+    showMessages([error.message || String(error)], "error");
+  } finally { ui.prChart.disabled = false; }
+});
+
+// Imprimeur : fond perdu automatique et contrôle avant impression.
+ui.prBleed.addEventListener("change", () => { S.pro.autoBleed = Number(ui.prBleed.value) || 0; savePrefs(); schedule(0); });
+async function runPreflight() {
+  if (!D.bytes) return;
+  const token = D.token;
+  ui.prCheck.disabled = true;
+  ui.prReport.replaceChildren(Object.assign(document.createElement("p"), { className: "pr-help", textContent: t("Contrôle en cours…") }));
+  try {
+    let pages = null;
+    try { pages = parseRange(ui.prRange.value, D.count); } catch { /* toutes les pages */ }
+    const rep = await call("preflight", { pages });
+    if (token !== D.token) return;
+    const box = Object.assign(document.createElement("ul"), { className: "pr-report" });
+    const bad = rep.items.filter((i) => i.level === "error" || i.level === "warn").length;
+    const head = document.createElement("h4");
+    head.append(Object.assign(document.createElement("span"), { textContent: t("Contrôle avant impression") }), Object.assign(document.createElement("small"), { textContent: bad ? tn("{n0} point(s) à vérifier", bad) : t("Prêt pour l’imprimeur") }));
+    box.append(head);
+    const mark = { ok: "✓", info: "i", warn: "!", error: "✕" };
+    for (const it of rep.items) {
+      const li = Object.assign(document.createElement("li"), { className: it.level });
+      li.append(Object.assign(document.createElement("b"), { textContent: mark[it.level] || "·" }), Object.assign(document.createElement("span"), { textContent: t(it.text) }));
+      if (it.pages?.length) li.append(Object.assign(document.createElement("small"), { textContent: t("Pages : {0}", { 0: it.pages.join(", ") }) }));
+      box.append(li);
+    }
+    ui.prReport.replaceChildren(box);
+  } catch (error) {
+    ui.prReport.replaceChildren();
+    showMessages([error.message || String(error)], "error");
+  } finally { ui.prCheck.disabled = false; }
+}
+ui.prCheck.addEventListener("click", runPreflight);
+
+// Réglages joints au PDF d'origine, pour réimprimer à l'identique (couvertures partagées…).
+function currentSettings() {
+  return sanitizeSettings({
+    name: cleanName(D.name), layout: S.layout, paper: S.paper, duplex: S.duplex, scale: S.scale, dest: S.dest, poster: Number(S.poster),
+    rotation: S.rotation, rotatePages: D.rotatePages,
+    color: { mode: S.mode, strength: S.eco / 100, map: D.map, adjust: effectiveAdjust() },
+    pro: { ...S.pro },
+  });
+}
+ui.prEmbed.addEventListener("click", async () => {
+  try {
+    const { bytes } = await call("embed", { settings: currentSettings() });
+    download(bytes, `${cleanName(D.name)} - ${t("réglages d’impression")}.pdf`);
+    showMessages([t("PDF enregistré avec ses réglages d’impression : à l’ouverture dans l’espace d’impression, ils seront appliqués automatiquement.")], "info");
+  } catch (error) {
+    showMessages([error.message || String(error)], "error");
+  }
+});
+
+/** Applique les réglages trouvés dans le PDF, avec possibilité de revenir aux siens. */
+function applyEmbedded(set) {
+  const before = { S: JSON.parse(JSON.stringify({ layout: S.layout, paper: S.paper, duplex: S.duplex, scale: S.scale, dest: S.dest, poster: S.poster, rotation: S.rotation, mode: S.mode, eco: S.eco, adjust: S.adjust, colorProfile: S.colorProfile, pro: S.pro })), map: D.map, rotatePages: D.rotatePages };
+  for (const k of ["layout", "paper", "duplex", "scale", "dest", "poster", "rotation"]) if (set[k] !== undefined) S[k] = set[k];
+  if (set.color) {
+    if (set.color.mode) S.mode = set.color.mode;
+    if (set.color.strength != null) S.eco = Math.max(15, Math.min(75, Math.round(set.color.strength * 100)));
+    if (set.color.adjust) { S.adjust = { ...NEUTRAL_ADJUST, ...set.color.adjust }; const same = colorProfiles().find((p) => sameAdjust(p.adjust, S.adjust)); S.colorProfile = same ? same.id : "custom"; }
+    if (set.color.map) D.map = set.color.map;
+  }
+  if (set.pro) S.pro = { ...S.pro, ...set.pro };
+  if (set.rotatePages) D.rotatePages = { ...set.rotatePages };
+  const box = Object.assign(document.createElement("div"), { className: "br-message br-info pr-notice" });
+  box.append(Object.assign(document.createElement("span"), { textContent: t("Ce PDF contient ses réglages d’impression : ils sont appliqués pour retrouver les couleurs et la mise en page d’origine.") }));
+  const undo = Object.assign(document.createElement("button"), { type: "button", className: "pr-btn sm", textContent: t("Ignorer") });
+  undo.addEventListener("click", () => {
+    Object.assign(S, before.S);
+    D.map = before.map; D.rotatePages = before.rotatePages;
+    ui.prNotice.replaceChildren();
+    renderSettings(); renderSwatches(); schedule(0);
+  });
+  box.append(undo);
+  ui.prNotice.replaceChildren(box);
+}
 
 ui.prPrev.addEventListener("click", () => { if (pos > 0) { pos--; showSide(); } });
 ui.prNext.addEventListener("click", () => { if (result && pos < result.sides.length - 1) { pos++; showSide(); } });
@@ -568,6 +890,7 @@ ui.prEdit.addEventListener("click", () => {
 });
 ui.prProfile.addEventListener("change", () => {
   S.current = ui.prProfile.value;
+  if (profile().colorProfile) applyColorProfile(profile().colorProfile, { remember: false });
   if (profile().color === false && S.mode === "original") S.mode = "gray";
   renderProfiles(); renderSettings(); savePrefs(); schedule(0);
 });
@@ -593,6 +916,19 @@ for (const [el, key, read] of profileFields) {
     keepFocus?.focus?.();
   });
 }
+ui.pfBrand.addEventListener("change", () => {
+  const pf = profile();
+  const preset = PRINTER_PRESETS.find((b) => b.id === ui.pfBrand.value);
+  if (!preset) { delete pf.brand; renderProfiles(); savePrefs(); return; }
+  const { id, brand, name, short, tip, colorProfile, ...values } = preset;
+  const generic = !pf.name || pf.name === "Mon imprimante" || pf.name === t("Mon imprimante") || /^(Imprimante|Printer|Impresora|Impressora) \d+$/.test(pf.name) || PRINTER_PRESETS.some((b) => t(b.short) === pf.name);
+  Object.assign(pf, values, { brand: id });
+  if (generic) pf.name = t(short);
+  applyColorProfile(colorProfile);
+  if (pf.color === false && S.mode === "original") S.mode = "gray";
+  renderProfiles(); renderSettings(); savePrefs(); schedule(0);
+  showMessages([t("Réglages de départ appliqués pour « {0} » : marge, recto verso et profil couleur. Imprimez la page test pour caler le verso.", { 0: t(name) })], "info");
+});
 function clampNum(v, lo, hi, d) { const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; }
 ui.pfNew.addEventListener("click", () => {
   const id = `p${Date.now().toString(36)}`;
@@ -765,6 +1101,8 @@ export async function openPrint({ bytes, name, password, preset } = {}) {
   D.colors = null;
   D.map = [];
   D.manualStep = 0;
+  D.rotatePages = {};
+  D.view = "color";
   result = null; pos = 0;
   sideUrls.forEach((u) => u && URL.revokeObjectURL(u));
   sideUrls = [];
@@ -778,6 +1116,8 @@ export async function openPrint({ bytes, name, password, preset } = {}) {
   ui.prEmpty.textContent = t("Préparation de l’aperçu…");
   ui.prSummary.replaceChildren();
   ui.prWarn.replaceChildren();
+  ui.prNotice.replaceChildren();
+  ui.prReport.replaceChildren();
   ui.prBox.hidden = true;
   ui.prEdit.setAttribute("aria-expanded", "false");
   renderProfiles();
@@ -788,7 +1128,13 @@ export async function openPrint({ bytes, name, password, preset } = {}) {
   D.count = external ? await countPages(bytes, password) : doc.count();
   ui.prRange.placeholder = D.count > 1 ? t("Toutes (1-{0})", { 0: D.count }) : t("Toutes");
   updateFooter();
+  // Réglages joints au PDF (par PDF Studio) : appliqués avant le premier aperçu.
+  if (!preset) {
+    const set = await call("readSettings", {}).catch(() => null);
+    if (set && Object.keys(set).length) { applyEmbedded(set); renderSettings(); }
+  }
   await build();
+  if (S.dest === "pro") runPreflight();
   ui.prPrint.focus();
   // Couleurs du document, après le premier aperçu.
   const token = D.token;
