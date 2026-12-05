@@ -18,7 +18,7 @@ import { parseSermonText, extractKacouChapterNumber, detectLanguage } from "./se
 const g = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(3, "0");
 const words = (s) => (String(s || "").match(/[\p{L}\p{N}]+/gu) || []).length;
-const fmt = (sec) => { const m = Math.floor(sec / 60), s = Math.round(sec % 60); return m ? `${m} min ${String(s).padStart(2, "0")} s` : `${sec.toFixed(1)} s`; };
+const fmt = (sec) => { const m = Math.floor(sec / 60), s = Math.round(sec % 60); return m ? `${m} min ${String(s).padStart(2, "0")} s` : `${sec.toFixed(1).replace(".", ",")} s`; };
 const label = (x) => (x.n === 0 ? "Titre" : `Verset ${x.n}`);
 const MODES = ["verse", "scroll", "audio"];
 const saved = (() => { try { return JSON.parse(localStorage.getItem("ministudio-tp")) || {}; } catch { return {}; } })();
@@ -104,11 +104,13 @@ function sync() {
   if (!t) { showInfo("Aucun texte. Collez le texte numéroté, ouvrez un fichier (.txt, .docx) ou envoyez-le depuis DEC DOCX ou PDF Studio."); return; }
   const n = t.items.filter((x) => x.n > 0).length;
   const done = t.items.filter((x) => c.v.some((v) => v.n === x.n)).length;
-  g("txInfo").textContent = `${t.title} · ${n} versets · ${done}/${t.items.length} enregistrés${t.warn.length ? ` · ⚠ ${t.warn.length} remarque(s)` : ""}`;
+  g("txInfo").textContent = `${t.title} · ${n} versets · ${done}/${t.items.length} enregistrés${t.warn.length ? ` · ${t.warn.length} remarque(s)` : ""}`;
   g("txInfo").title = t.warn.join("\n");
   if (T.open) refreshDone();
+  window.drawVmap?.(T.open ? T.i : null);
 }
 window.tpSync = sync;
+window.tpJump = (n) => { const k = items().findIndex((x) => x.n === n); if (k >= 0 && T.open && !T.pending && !T.count) jump(k); };
 
 // Lecture d'un .docx (texte de word/document.xml), sans bibliothèque.
 async function docxText(buffer) {
@@ -241,6 +243,8 @@ function openTp() {
   const c = chap();
   const first = items().findIndex((x) => !c.v.some((v) => v.n === x.n));
   T.i = first < 0 ? 0 : first;
+  if (Number.isInteger(window.tpStartAt)) { const s = items().findIndex((x) => x.n === window.tpStartAt); if (s >= 0) T.i = s; }
+  window.tpStartAt = null;
   g("tp").hidden = false;
   document.body.style.overflow = "hidden";
   build();
@@ -346,11 +350,12 @@ function show() {
   [...g("tpText").children].forEach((d, k) => { d.classList.toggle("cur", k === T.i); d.classList.toggle("nx", k === T.i + 1); });
   if (document.activeElement !== g("tpGo")) g("tpGo").value = its[T.i] ? (its[T.i].n === 0 ? "Titre" : its[T.i].n) : "";
   if (T.mode === "verse") g("tpView").scrollTop = 0; else place();
+  window.drawVmap?.(T.i);
 }
 
 function place() {
   const H = g("tpView").clientHeight;
-  const y = (T.tops[T.i] || 0) + frac() * (T.hs[T.i] || 0) - H * 0.33;
+  const y = (T.tops[T.i] || 0) + frac() * (T.hs[T.i] || 0) - H * 0.38;
   g("tpText").style.transform = `translate3d(0,${(-y).toFixed(1)}px,0)`;
 }
 
@@ -379,7 +384,7 @@ async function startTake() {
   T.recI = T.i;
   S.noAutoStop = false;
   if (!(await startRec())) { status(g("st").textContent); return; }
-  status(`● ${label(items()[T.i])} — lisez, la prise s’arrête au silence.`);
+  status(`${label(items()[T.i])} — lisez, la prise s’arrête au silence.`);
 }
 
 async function recToggle() {
@@ -450,9 +455,9 @@ function onTake(s, auto) {
     T.lastI = k;
     if (k < its.length - 1) {
       T.i = k + 1; show();
-      status(`✓ ${label(x)} enregistré (${(s.length / SR).toFixed(1)} s)${T.chain ? "" : " — Espace pour le suivant"} · R pour refaire`);
+      status(`${label(x)} enregistré (${(s.length / SR).toFixed(1).replace(".", ",")} s)${T.chain ? "" : " — Espace pour le suivant"} · R pour refaire`);
       if (T.chain && auto) setTimeout(() => { if (T.open && !S.rec && T.mode === "verse" && T.i === k + 1) startTake(); }, 450);
-    } else status(`✓ ${label(x)} enregistré — dernier verset. Exportez depuis « Prises ».`);
+    } else status(`${label(x)} enregistré — dernier verset. Exportez depuis « Prises ».`);
     return true;
   }
   T.run = false; pauseAudio(); S.noAutoStop = false;
@@ -502,7 +507,7 @@ function showAct() {
   const p = T.pending, seg = segments(p), its = items();
   const a = its[seg[0]?.i], b = its[seg[seg.length - 1]?.i];
   g("tpActInfo").textContent = `Lecture de ${fmt(p.s.length / SR)}${a ? ` — ${label(a)} à ${label(b).toLowerCase()}` : ""}`;
-  g("tpSplit").textContent = `✂ Garder en ${seg.length} prise${seg.length > 1 ? "s" : ""} (une par verset)`;
+  g("tpSplit").textContent = `Garder en ${seg.length} prise${seg.length > 1 ? "s" : ""} (une par verset)`;
   g("tpSplit").disabled = !seg.length;
   g("tpAct").hidden = false;
   status("Prise terminée : choisissez comment la garder (Entrée = par verset).");
@@ -521,7 +526,7 @@ function keepSplit() {
   chap().v.sort((a, b) => (a.n ?? 1e9) - (b.n ?? 1e9));
   T.pending = null; g("tpAct").hidden = true;
   render();
-  status(`✓ ${seg.length} prise(s) gardée(s), une par verset.`);
+  status(`${seg.length} prise(s) gardée(s), une par verset.`);
   if (last != null) T.lastI = last;
 }
 
@@ -533,7 +538,7 @@ function keepWhole() {
   c.v.push({ name: `${c.name} - Lecture continue${a ? ` (${label(a)} à ${label(b).toLowerCase()})` : ""}`, s: p.s });
   T.pending = null; g("tpAct").hidden = true;
   render();
-  status("✓ Lecture gardée en une seule prise.");
+  status("Lecture gardée en une seule prise.");
 }
 
 function dropPending() {
@@ -611,16 +616,18 @@ function frame(now) {
   }
   const tp = g("tp");
   tp.classList.toggle("rec", !!S.rec);
-  g("tpRec").textContent = S.rec ? "■ Arrêter" : T.count ? "✕ Annuler" : "● Enregistrer";
+  const rs = S.rec ? "rec" : T.count ? "count" : "idle", rb = g("tpRec");
+  if (rb.dataset.state !== rs) { rb.dataset.state = rs; rb.setAttribute("aria-pressed", String(!!S.rec)); g("tpRecL").textContent = S.rec ? "Arrêter" : T.count ? "Annuler" : "Enregistrer"; }
   g("tpMode").disabled = !!(S.rec || T.pending || T.count);
-  g("tpRun").textContent = T.run && !S.rec ? "⏸ Pause" : "⏯ Défiler";
+  const rl = T.run && !S.rec ? "Pause" : "Défiler";
+  if (g("tpRunL").textContent !== rl) g("tpRunL").textContent = rl;
   g("tpRun").disabled = !!(S.rec || T.count);
   const st = S.rec
-    ? `● ${(total / SR).toFixed(1)} s${T.mode === "verse" ? ` · ${label(items()[T.recI ?? T.i] || { n: 0 })}` : ""}${speech ? "" : " · en attente de voix"}${T.mode === "scroll" && T.follow && !(now - (S.voiceAt || -1e9) < 700) ? " · texte en pause" : ""}`
+    ? `Enregistrement… ${(total / SR).toFixed(1).replace(".", ",")} s${T.mode === "verse" ? ` · ${label(items()[T.recI ?? T.i] || { n: 0 })}` : ""}${speech ? "" : " · en attente de voix"}${T.mode === "scroll" && T.follow && !(now - (S.voiceAt || -1e9) < 700) ? " · texte en pause" : ""}`
     : T.msg;
   if (g("tpSt").textContent !== st) g("tpSt").textContent = st;
   const m = g("mt");
-  g("tpMt").style.width = m.style.width;
+  g("tpMt").style.transform = m.style.transform;
   g("tpMt").style.background = m.style.background;
   T.raf = requestAnimationFrame(frame);
 }
@@ -628,8 +635,8 @@ function frame(now) {
 function syncControls() {
   g("tpChain").checked = T.chain; g("tpFollow").checked = T.follow; g("tpListen").checked = T.listen;
   g("tpWpm").value = T.wpm; g("tpWpmV").textContent = T.wpm;
-  g("tpRate").value = T.rate; g("tpRateV").textContent = T.rate.toFixed(2);
-  g("tpSlV").textContent = P().sl;
+  g("tpRate").value = T.rate; g("tpRateV").textContent = T.rate.toFixed(2).replace(".", ",");
+  g("tpSlV").textContent = String(P().sl).replace(".", ",");
 }
 
 // ---------------------------------------------------------------------------

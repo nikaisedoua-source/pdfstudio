@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 3000 --bind 0.0.0.0",
-    "build": "rm -rf dist && mkdir -p dist && cp -r index.html app.js compiler.js brochure-engine.js brochure.js brochure engine.js pdf-to-word.js docx-writer.js ocr.js fonts vendor icon-192.png icon-512.png guide.pdf manifest.webmanifest sw.js manus-routes.json vercel.json word.html word.css word.js word-editor.html word-editor.js word-extract.js word-transfer.js word-save.html word-save.js word-commands.html word-addin studio dist/",
+    "build": "rm -rf dist && mkdir -p dist && cp -r index.html atelier.css atelier.js pdf-ui.js app.js compiler.js brochure-engine.js brochure.js brochure engine.js pdf-to-word.js docx-writer.js ocr.js fonts vendor icon-192.png icon-512.png guide.pdf manifest.webmanifest sw.js manus-routes.json vercel.json word.html word.css word.js word-editor.html word-editor.js word-extract.js word-transfer.js word-save.html word-save.js word-commands.html word-addin studio dist/",
     "guide": "node guide/build-guide.mjs",
     "test": "node tests/smoke.mjs && node tests/word.test.mjs && node tests/brochure.test.mjs",
     "check": "node --check app.js && node --check engine.js && node --check pdf-to-word.js && node --check docx-writer.js && node --check sw.js && node --check word.js && node --check word-editor.js && node --check word-save.js && npm test && npm run build"

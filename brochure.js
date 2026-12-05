@@ -366,8 +366,9 @@ createList.appendChild(studioItem);
 const studioButton = document.createElement("button");
 studioButton.type = "button";
 studioButton.id = "brStudio";
-studioButton.textContent = "🎙 Lire et enregistrer";
+studioButton.className = "secondary";
+studioButton.textContent = "Lire et enregistrer";
 studioButton.title = "Ouvrir ce texte dans Mini-Studio (téléprompteur d’enregistrement audio)";
-studioButton.style.cssText = "background:#fff;color:#18212d;border:1px solid #d5dce5;margin-left:auto";
+
 studioButton.addEventListener("click", () => openStudio(sermonInput.value));
 generate.before(studioButton);

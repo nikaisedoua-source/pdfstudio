@@ -259,6 +259,7 @@ async function openGuide() {
   } catch (e) { console.error("Guide", e); toast("Impossible d’ouvrir le guide."); }
 }
 $("#btnGuide").onclick = () => openGuide();
+for (const id of ["#btnNewDoc", "#btnNewDoc2"]) { const b = $(id); if (b) b.onclick = () => openBlankDocument(); }
 function openGuideFirstTime() {
   let seen = true;
   try { seen = localStorage.getItem(GUIDE_SEEN_KEY) === "1"; localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch {}
@@ -312,7 +313,7 @@ $("#toWord").onclick = async () => {
     let warned = 0;
     const out = await pdfToDocx(doc, {
       title: cleanBaseName(S.name),
-      onProgress: (done, total) => { $("#toolStatus").textContent = `Conversion en Word… ${Math.round((100 * done) / Math.max(1, total))} %`; },
+      onProgress: (done, total) => { $("#toolStatus").textContent = `Conversion en Word… ${Math.round((100 * done) / Math.max(1, total))}\u202f%`; },
       onWarnings: (w) => { warned = w.length; if (w.length) console.warn("PDF → Word", w); },
     });
     downloadBytes(out, `${cleanBaseName(S.name)}.docx`, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
@@ -406,8 +407,8 @@ function updateChrome() {
   $("#toWord").disabled = !S.count || S.busy;
   $("#open").disabled = S.busy;
   $("#undo").disabled = !S.undo.length || S.busy; $("#redo").disabled = !S.redo.length || S.busy;
-  $("#zlabel").textContent = Math.round(S.zoom * 100) + "%";
-  $("#pageinfo").textContent = S.count ? `${S.page + 1} / ${S.count}` : "–";
+  $("#zlabel").textContent = Math.round(S.zoom * 100) + "\u202f%";
+  $("#pageinfo").textContent = S.count ? `Page ${S.page + 1} sur ${S.count}` : "–";
   $("#prev").disabled = S.page <= 0 || S.busy; $("#next").disabled = S.page >= S.count - 1 || S.busy;
   document.querySelectorAll("#tools button").forEach((b) => { b.classList.toggle("on", b.dataset.tool === S.tool); b.disabled = S.busy; });
   $("#zin").disabled = $("#zout").disabled = $("#fit").disabled = S.busy;
