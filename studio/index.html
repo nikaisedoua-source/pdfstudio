@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" data-mode="papier"><head><meta charset="utf-8">
+<html lang="fr" data-mode="papier" data-i18n="i18n-studio.js?v=1"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mini-Studio</title>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F6F5F1">
@@ -218,9 +218,8 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
         <button type="button" data-set-mode="systeme" aria-pressed="false"><i data-i="monitor" class="ic-sm"></i>Système</button>
         <span class="thumb" aria-hidden="true"></span>
       </div>
-      <!-- Choix de la langue masqué tant que le dictionnaire de Mini-Studio (i18n-studio.js) n’existe pas. -->
-      <div class="mh" hidden>Langue</div>
-      <div class="seg" data-lang-seg hidden role="group" aria-label="Langue de l’interface">
+      <div class="mh">Langue</div>
+      <div class="seg" data-lang-seg role="group" aria-label="Langue de l’interface">
         <button translate="no" type="button" data-set-lang="fr" title="Français" aria-pressed="true">FR</button>
         <button translate="no" type="button" data-set-lang="en" title="English" aria-pressed="false">EN</button>
         <button translate="no" type="button" data-set-lang="es" title="Español" aria-pressed="false">ES</button>
@@ -400,7 +399,7 @@ function drawVmap(cur){
   const live=box.hasAttribute("data-live");
   if(!its.length){box.textContent="";return}
   if(box.children.length!==its.length||box.dataset.ch!==String(S.ci)){box.textContent="";box.dataset.ch=S.ci;its.forEach(x=>{const b=document.createElement("button");b.type="button";b.dataset.n=x.n;b.style.flexGrow=Math.max(1,words(x.text));b.onclick=()=>{if(live&&window.tpJump)window.tpJump(x.n);else{window.tpStartAt=x.n;$("txOpen").click()}};box.appendChild(b)})}
-  [...box.children].forEach((b,k)=>{const x=its[k],kept=c.v.some(v=>v.n===x.n),on=live&&k===cur;b.classList.toggle("kept",kept);b.classList.toggle("cur",on);const t=(x.n===0?"Titre":"Verset "+x.n)+(kept?" · gardé":" · à enregistrer");if(b.title!==t){b.title=t;b.setAttribute("aria-label",t)}})
+  [...box.children].forEach((b,k)=>{const x=its[k],kept=c.v.some(v=>v.n===x.n),on=live&&k===cur;b.classList.toggle("kept",kept);b.classList.toggle("cur",on);const t=(x.n===0?T("Titre"):T("Verset {n}",{n:x.n}))+" · "+T(kept?"gardé":"à enregistrer");if(b.title!==t){b.title=t;b.setAttribute("aria-label",t)}})
  })
 }
 window.drawVmap=drawVmap;
@@ -550,4 +549,4 @@ $("vc").onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecogn
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 render();load();
 </script>
-<script type="module" src="prompter.js?v=2"></script></body></html>
+<script type="module" src="prompter.js?v=3"></script></body></html>

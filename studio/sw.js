@@ -1,5 +1,5 @@
-const CACHE = "ministudio-shell-v5";
-const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg","./prompter.js?v=2","./sermon-text.js", "./tools.js?v=1", "./mp3-worker.js", "./vendor/lame.min.js", "../atelier.css?v=1", "../atelier.js?v=2"];
+const CACHE = "ministudio-shell-v6";
+const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg","./prompter.js?v=3", "./i18n-studio.js?v=1","./sermon-text.js", "./tools.js?v=1", "./mp3-worker.js", "./vendor/lame.min.js", "../atelier.css?v=1", "../atelier.js?v=2"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

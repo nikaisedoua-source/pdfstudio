@@ -36,7 +36,9 @@ const chap = () => S.chs[S.ci];
 const items = () => chap()?.text?.items || [];
 const takeOf = (n) => chap()?.v.find((v) => v.n === n);
 const whenReady = () => new Promise((res) => { const f = () => (ready ? res() : setTimeout(f, 40)); f(); });
-const status = (m) => { T.msg = m; };
+// Messages traduits ici (et non par l’observateur de la page) : ils sont comparés au texte affiché à chaque image.
+const loc = (s) => (window.Atelier?.t ? Atelier.t(s) : s);
+const status = (m) => { T.msg = loc(m); };
 
 // ---------------------------------------------------------------------------
 // Chargement du texte
@@ -348,7 +350,7 @@ function setMode(m, force) {
 function show() {
   const its = items();
   [...g("tpText").children].forEach((d, k) => { d.classList.toggle("cur", k === T.i); d.classList.toggle("nx", k === T.i + 1); });
-  if (document.activeElement !== g("tpGo")) g("tpGo").value = its[T.i] ? (its[T.i].n === 0 ? "Titre" : its[T.i].n) : "";
+  if (document.activeElement !== g("tpGo")) g("tpGo").value = its[T.i] ? (its[T.i].n === 0 ? loc("Titre") : its[T.i].n) : "";
   if (T.mode === "verse") g("tpView").scrollTop = 0; else place();
   window.drawVmap?.(T.i);
 }
@@ -619,11 +621,11 @@ function frame(now) {
   const rs = S.rec ? "rec" : T.count ? "count" : "idle", rb = g("tpRec");
   if (rb.dataset.state !== rs) { rb.dataset.state = rs; rb.setAttribute("aria-pressed", String(!!S.rec)); g("tpRecL").textContent = S.rec ? "Arrêter" : T.count ? "Annuler" : "Enregistrer"; }
   g("tpMode").disabled = !!(S.rec || T.pending || T.count);
-  const rl = T.run && !S.rec ? "Pause" : "Défiler";
+  const rl = loc(T.run && !S.rec ? "Pause" : "Défiler");
   if (g("tpRunL").textContent !== rl) g("tpRunL").textContent = rl;
   g("tpRun").disabled = !!(S.rec || T.count);
   const st = S.rec
-    ? `Enregistrement… ${(total / SR).toFixed(1).replace(".", ",")} s${T.mode === "verse" ? ` · ${label(items()[T.recI ?? T.i] || { n: 0 })}` : ""}${speech ? "" : " · en attente de voix"}${T.mode === "scroll" && T.follow && !(now - (S.voiceAt || -1e9) < 700) ? " · texte en pause" : ""}`
+    ? `${loc(`Enregistrement… ${(total / SR).toFixed(1).replace(".", ",")} s`)}${T.mode === "verse" ? ` · ${loc(label(items()[T.recI ?? T.i] || { n: 0 }))}` : ""}${speech ? "" : ` · ${loc("en attente de voix")}`}${T.mode === "scroll" && T.follow && !(now - (S.voiceAt || -1e9) < 700) ? ` · ${loc("texte en pause")}` : ""}`
     : T.msg;
   if (g("tpSt").textContent !== st) g("tpSt").textContent = st;
   const m = g("mt");
