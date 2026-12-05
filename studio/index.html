@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" data-mode="papier" data-i18n="i18n-studio.js?v=1"><head><meta charset="utf-8">
+<html lang="fr" data-mode="papier" data-i18n="i18n-studio.js?v=2"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mini-Studio</title>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F6F5F1">
@@ -70,6 +70,11 @@ small,.small{font:var(--f12)}
 .act.on{display:flex}
 .act b{font:600 14px/20px var(--ui)}
 .act .grow{flex:1}
+.pl{display:flex;margin-top:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r2);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line2);align-items:center;gap:var(--s2)}
+.pl[hidden]{display:none}
+.pl-n{max-width:14em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 13px/20px var(--ui)}
+.pl input{flex:1;min-width:80px;margin:0;accent-color:var(--app);cursor:pointer}
+.pl-t{font:600 12px/16px var(--mono);color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* ---------- Prises ---------- */
 .chips{display:flex;gap:var(--s1);flex-wrap:wrap;margin-bottom:var(--s3)}
@@ -270,6 +275,13 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
           <button type="button" class="btn ghost sm" id="redo"><i data-i="rotate-ccw" class="ic-sm"></i>Refaire</button>
           <button type="button" class="btn primary sm" id="keep"><i data-i="check" class="ic-sm"></i>Garder</button>
         </div>
+        <div class="pl" id="pl" role="group" aria-label="Lecture de la prise" hidden>
+          <button type="button" class="btn ghost sm icon" id="plBtn" aria-label="Pause" title="Pause"><i data-i="pause" class="ic-sm"></i></button>
+          <span class="pl-n" id="plName"></span>
+          <input type="range" id="plPos" min="0" max="1000" step="1" value="0" aria-label="Position de lecture">
+          <span class="pl-t" id="plT">0:00</span>
+          <button type="button" class="btn ghost sm icon" id="plX" aria-label="Arrêter la lecture" title="Arrêter la lecture"><i data-i="x" class="ic-sm"></i></button>
+        </div>
       </div>
     </section>
 
@@ -333,7 +345,7 @@ dialog.dl textarea{min-height:45vh;font:15px/24px var(--doc)}
       <div class="sl"><label for="cp">Compresseur</label><output id="v3" for="cp">3</output><input type="range" id="cp" min="1" max="8" step=".5" value="3" data-u="&#8239;:&#8239;1"></div>
       <div class="sl"><label for="lm">Limiteur (plafond)</label><output id="v4" for="lm">−1</output><input type="range" id="lm" min="-6" max="-0.1" step=".1" value="-1" data-u=" dBFS"></div>
       <div class="sl"><label for="gn">Gain d’entrée</label><output id="v5" for="gn">0</output><input type="range" id="gn" min="-12" max="24" value="0" data-u=" dB"></div>
-      <div class="sl"><label for="sl">Silence de fin de prise</label><output id="v6" for="sl">1,5</output><input type="range" id="sl" min=".8" max="4" step=".1" value="1.5" data-u=" s"></div>
+      <div class="sl"><label for="sl">Fin de prise au silence (lecteur, par verset)</label><output id="v6" for="sl">1,5</output><input type="range" id="sl" min=".8" max="4" step=".1" value="1.5" data-u=" s"></div>
       <p class="chain">Micro → passe-haut → gain → noise gate lissé → compresseur → limiteur → WAV 24 bits.</p>
     </div>
   </aside>
@@ -373,6 +385,8 @@ const $=id=>document.getElementById(id);
 const S={chs:[{name:"Chapitre 01",v:[]}],ci:0,rec:false,take:null,ctx:null};
 const SR=48000;
 const fr=x=>String(x).replace(".",",").replace(/^-/,"−");
+// Durée lisible : « 12,3 s » sous la minute, puis « 4:05 » ou « 1:02:05 ».
+const fmtDur=sec=>{sec=Math.max(0,sec||0);if(sec<60)return fr(sec.toFixed(1))+" s";const t=Math.floor(sec),h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,"0");return h?h+":"+String(m).padStart(2,"0")+":"+x:m+":"+x};
 const T=(s,v={})=>window.Atelier&&Atelier.t?Atelier.t(s,v):s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??"");
 const level=s=>$("nrm").checked?MiniTools.normalize(s,+$("lm").value):s;
 // Ancien réglage de thème : repris une fois dans les modes Atelier.
@@ -411,9 +425,9 @@ function render(){
  c.v.forEach((v,i)=>{const d=document.createElement("div");d.className="verse";
   const n=document.createElement("input");n.type="text";n.value=v.name;n.setAttribute("aria-label","Nom de la prise");n.oninput=()=>{v.name=n.value;save()};
   const mk=(ic,t,f,cls)=>{const b=document.createElement("button");b.type="button";b.className="btn ghost sm icon"+(cls?" "+cls:"");b.innerHTML=icon(ic,"ic-sm");b.title=t;b.setAttribute("aria-label",t+" — "+v.name);b.onclick=f;return b};
-  const du=document.createElement("small");du.textContent=fr((v.s.length/SR).toFixed(1))+" s";
+  const du=document.createElement("small");du.textContent=fmtDur(v.s.length/SR);
   const bad=MiniTools.issues(v,c);if(bad.length){du.className="warn";du.title=bad.join(" · ")}
-  d.append(n,du,mk("play","Écouter",()=>playS(v.s)),mk("download","Télécharger en WAV",()=>dl(wav(v.s),v.name+".wav")),mk("trash-2","Supprimer",()=>{c.v.splice(i,1);render()},"danger"));box.appendChild(d)});
+  d.append(n,du,mk("play","Écouter",()=>playS(v.s,v.name)),mk("download","Télécharger en WAV",()=>dl(wav(v.s),v.name+".wav")),mk("trash-2","Supprimer",()=>{if(PL.s===v.s)stopPlay();c.v.splice(i,1);render()},"danger"));box.appendChild(d)});
  redoList(c);backupNote();
  if(window.tpSync)window.tpSync();else drawVmap(null);
 }
@@ -424,7 +438,7 @@ function redoList(c){
  const h=document.createElement("b");h.textContent=T(bad.length>1?"{n} prises à vérifier":"1 prise à vérifier",{n:bad.length});box.append(h);
  bad.slice(0,12).forEach(({v,why})=>{const b=document.createElement("button");b.type="button";
   b.textContent=(Number.isInteger(v.n)?(v.n===0?T("Titre"):T("Verset {n}",{n:v.n})):v.name)+" · "+why[0];b.title=why.join(" · ");
-  b.onclick=()=>{if(Number.isInteger(v.n)&&!$("txOpen").hidden){window.tpStartAt=v.n;$("txOpen").click()}else playS(v.s)};box.append(b)});
+  b.onclick=()=>{if(Number.isInteger(v.n)&&!$("txOpen").hidden){window.tpStartAt=v.n;$("txOpen").click()}else playS(v.s,v.name)};box.append(b)});
  if(bad.length>12){const m=document.createElement("span");m.textContent="+"+(bad.length-12);box.append(m)}}
 function backupNote(){const n=ready?MiniTools.unsaved(S.chs):0;$("bkNote").hidden=!n;if(n)$("bkText").textContent=T(n>1?"{n} prises ne sont encore dans aucune sauvegarde du projet.":"1 prise n’est encore dans aucune sauvegarde du projet.",{n})}
 $("addc").onclick=()=>{const n=$("nch").value.trim()||"Chapitre "+String(S.chs.length+1).padStart(2,"0");S.chs.push({name:n,v:[]});S.ci=S.chs.length-1;$("nch").value="";render()};
@@ -436,7 +450,28 @@ function wav(s){const n=s.length,b=new ArrayBuffer(44+n*3),v=new DataView(b),w=(
  return new Blob([b],{type:"audio/wav"})}
 function dl(blob,name){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=safeName(name);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function cat(arr){let n=arr.reduce((a,x)=>a+x.length,0),o=new Float32Array(n),p=0;arr.forEach(x=>{o.set(x,p);p+=x.length});return o}
-async function playS(s){try{if(!s||!s.length)return;const c=S.ctx||new AudioContext({sampleRate:SR});if(c.state!=="running")await c.resume();const b=c.createBuffer(1,s.length,SR);b.copyToChannel(s,0);const n=c.createBufferSource();n.buffer=b;n.connect(c.destination);n.start()}catch(e){$("st").textContent="Lecture impossible : "+e.message}}
+// Lecteur des prises : un seul élément audio (pas de nouveau contexte audio à chaque écoute, que les
+// navigateurs limitent), avec pause, position et arrêt. Un 2e clic sur la même prise met en pause / reprend.
+const PL={a:new Audio(),s:null,url:null};
+function wav16(s){const n=s.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+ const d=new Int16Array(b,44,n);for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,s[i]));d[i]=x<0?x*32768:x*32767}
+ return new Blob([b],{type:"audio/wav"})}
+function plUI(){const a=PL.a,dur=PL.s?PL.s.length/SR:0,t=Math.min(a.currentTime||0,dur),on=!a.paused&&!a.ended;
+ const lb=T(on?"Pause":"Écouter");$("plBtn").innerHTML=icon(on?"pause":"play","ic-sm");$("plBtn").title=lb;$("plBtn").setAttribute("aria-label",lb);
+ if(document.activeElement!==$("plPos"))$("plPos").value=dur?Math.round(t/dur*1000):0;$("plT").textContent=fmtDur(t)+" / "+fmtDur(dur)}
+function stopPlay(){const a=PL.a;a.pause();if(PL.url)URL.revokeObjectURL(PL.url);a.removeAttribute("src");try{a.load()}catch(_){}PL.s=null;PL.url=null;$("pl").hidden=true}
+function playS(s,name){
+ if(!s||!s.length)return;
+ if(PL.s===s){if(PL.a.paused){if(PL.a.ended)PL.a.currentTime=0;PL.a.play().catch(plErr)}else PL.a.pause();return}
+ stopPlay();PL.s=s;PL.url=URL.createObjectURL(wav16(s));PL.a.src=PL.url;
+ $("plName").textContent=name||T("Prise");$("plName").title=name||"";$("pl").hidden=false;plUI();
+ PL.a.play().catch(plErr)}
+function plErr(e){if(e&&e.name==="AbortError")return;$("st").textContent=T("Lecture impossible : {e}",{e:e&&e.message||e})}
+PL.a.preload="auto";["play","pause","ended","timeupdate","loadedmetadata"].forEach(ev=>PL.a.addEventListener(ev,plUI));
+$("plBtn").onclick=()=>{if(PL.s)playS(PL.s)};
+$("plX").onclick=stopPlay;
+$("plPos").oninput=()=>{if(!PL.s)return;const dur=PL.s.length/SR;try{PL.a.currentTime=+$("plPos").value/1000*dur}catch(_){}plUI()};
 $("asm").onclick=()=>{const c=S.chs[S.ci];if(!c.v.length){$("st").textContent="Aucune prise à exporter dans ce chapitre.";return}const gap=new Float32Array(SR*.6),a=[];c.v.forEach(v=>{a.push(level(v.s),gap)});dl(wav(cat(a)),c.name+" (complet).wav")};
 $("all").onclick=()=>{const v=S.chs[S.ci].v;if(!v.length){$("st").textContent="Aucune prise à exporter dans ce chapitre.";return}v.forEach((x,i)=>setTimeout(()=>dl(wav(level(x.s)),x.name+".wav"),i*400))};
 
@@ -471,8 +506,10 @@ async function init(){
   const rms=Math.sqrt(sum/i.length);meter(pk);S.level=rms;if(rms>th*.7)S.voiceAt=performance.now();
   if(S.rec){chunks.push(Float32Array.from(o));total+=o.length;
    if(rms>th*.7){speech=true;silentFor=0}else if(speech)silentFor+=i.length/SR;
-   if(speech&&silentFor>=P().sl&&!S.noAutoStop)stop(true);
-   $("st").textContent="Enregistrement… "+fr((total/SR).toFixed(1))+" s"+(speech?"":" · en attente de voix")}
+   // Enregistrement libre : aucune limite, il ne s’arrête que sur « Arrêter ». La fin au silence ne sert
+   // qu’au lecteur en mode « par verset » (une prise par verset).
+   if(speech&&silentFor>=P().sl&&!S.noAutoStop&&S.onTake)stop(true);
+   $("st").textContent=T("Enregistrement… {0}",{0:fmtDur(total/SR)})+(speech?"":" · "+T("en attente de voix"))}
  };
  apply();
 }
@@ -493,7 +530,7 @@ async function startRec(){
  if(S.rec)return true;
  try{await init()}catch(e){$("st").textContent="Micro refusé ou indisponible : "+e.message;return false}
  if(S.ctx.state!=="running")await S.ctx.resume();
- chunks=[];total=0;speech=false;silentFor=0;S.take=null;$("act").classList.remove("on");
+ stopPlay();chunks=[];total=0;speech=false;silentFor=0;S.take=null;$("act").classList.remove("on");
  S.rec=true;recUI();return true}
 $("rec").onclick=()=>S.rec?stop(false):startRec();
 function stop(auto){
@@ -501,16 +538,21 @@ function stop(auto){
  let s=cat(chunks);const cut=Math.max(0,s.length-Math.floor(Math.max(0,silentFor-.35)*SR));s=s.slice(0,cut||s.length);
  // fondu d'entrée/sortie 10 ms
  const f=Math.floor(SR*.01);for(let i=0;i<f&&i<s.length;i++){s[i]*=i/f;s[s.length-1-i]*=i/f}
- S.take=s;$("dur").textContent=fr((s.length/SR).toFixed(1))+" s";
+ S.take=s;$("dur").textContent=fmtDur(s.length/SR);
  if(S.onTake&&S.onTake(s,auto)){if(!S.holdMic)releaseMic();return}
  $("st").textContent="Prise terminée. Garder, écouter ou refaire.";$("act").classList.add("on");if(!S.holdMic)releaseMic()}
 function releaseMic(){const c=S.ctx,t=stream;stream=null;S.ctx=null;src=hpf=gainN=comp=proc=null;gate=0;lg=1;if(t)t.getTracks().forEach(x=>x.stop());if(c&&c.state!=="closed")c.close().catch(()=>{});meter(0)}
-$("keep").onclick=()=>{if(!S.take)return;const c=S.chs[S.ci];c.v.push({name:c.name+" - Verset "+String(c.v.length+1).padStart(3,"0"),s:S.take});S.take=null;$("act").classList.remove("on");$("st").textContent="Prise gardée. Prêt pour la suivante.";render()};
-$("play").onclick=()=>S.take&&playS(S.take);
-$("redo").onclick=()=>{S.take=null;$("act").classList.remove("on");$("st").textContent="Prêt"};
+$("keep").onclick=()=>{if(!S.take)return;if(PL.s===S.take)stopPlay();const c=S.chs[S.ci];c.v.push({name:c.name+" - Verset "+String(c.v.length+1).padStart(3,"0"),s:S.take});S.take=null;$("act").classList.remove("on");$("st").textContent="Prise gardée. Prêt pour la suivante.";render()};
+$("play").onclick=()=>S.take&&playS(S.take,T("Prise terminée"));
+$("redo").onclick=()=>{if(PL.s===S.take)stopPlay();S.take=null;$("act").classList.remove("on");$("st").textContent="Prêt"};
 let ready=false,dbPromise;
 function idb(){if(!window.indexedDB)return Promise.reject(new Error("IndexedDB indisponible"));if(!dbPromise)dbPromise=new Promise((res,rej)=>{const r=indexedDB.open("ministudio",1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("s"))r.result.createObjectStore("s")};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return dbPromise}
-async function save(){if(!ready)return;try{const d=await idb();await new Promise((res,rej)=>{const q=d.transaction("s","readwrite").objectStore("s").put({proj:$("proj").value,chs:S.chs,ci:S.ci},"state");q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}catch(e){$("st").textContent="Sauvegarde navigateur indisponible. Exportez le projet JSON."}}
+// Sauvegarde regroupée : les prises longues ne sont pas recopiées à chaque frappe ou clic.
+let saveT=null,saveWait=[];
+function save(){if(!ready)return Promise.resolve();clearTimeout(saveT);return new Promise(r=>{saveWait.push(r);saveT=setTimeout(flushSave,600)})}
+function flushSave(){clearTimeout(saveT);saveT=null;const w=saveWait;saveWait=[];return saveNow().then(()=>w.forEach(r=>r()))}
+addEventListener("pagehide",()=>{if(saveT)flushSave()});document.addEventListener("visibilitychange",()=>{if(document.hidden&&saveT)flushSave()});
+async function saveNow(){if(!ready)return;try{const d=await idb();await new Promise((res,rej)=>{const q=d.transaction("s","readwrite").objectStore("s").put({proj:$("proj").value,chs:S.chs,ci:S.ci},"state");q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}catch(e){$("st").textContent="Sauvegarde navigateur indisponible. Exportez le projet JSON."}}
 async function load(){try{const d=await idb();const r=await new Promise((res,rej)=>{const q=d.transaction("s").objectStore("s").get("state");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});if(r&&Array.isArray(r.chs)){S.chs=r.chs;S.ci=Number.isInteger(r.ci)?r.ci:0;$("proj").value=r.proj||"Mon projet"}}catch(e){$("st").textContent="Stockage local indisponible : utilisez l’export JSON."}ready=true;render()}
 $("proj").oninput=()=>{$("hdrSub").textContent=($("proj").value||"Mon projet")+" · "+S.chs[S.ci].name;save()};
 function safeName(s){return(String(s||"Mini-Studio").replace(/[\\/:*?"<>|\u0000-\u001f]/g,"-").trim().slice(0,100)||"Mini-Studio")}
@@ -549,4 +591,4 @@ $("vc").onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecogn
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 render();load();
 </script>
-<script type="module" src="prompter.js?v=3"></script></body></html>
+<script type="module" src="prompter.js?v=4"></script></body></html>

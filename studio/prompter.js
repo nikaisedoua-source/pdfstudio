@@ -12,7 +12,7 @@
 // versets, puis découpée verset par verset sur les pauses.
 //
 // Utilise les fonctions globales de index.html : S, SR, init, startRec, stop,
-// releaseMic, render, playS, P, lin, total, speech, ready.
+// releaseMic, render, playS, P, lin, total, speech, ready, fmtDur.
 import { parseSermonText, extractKacouChapterNumber, detectLanguage } from "./sermon-text.js";
 
 const g = (id) => document.getElementById(id);
@@ -625,7 +625,7 @@ function frame(now) {
   if (g("tpRunL").textContent !== rl) g("tpRunL").textContent = rl;
   g("tpRun").disabled = !!(S.rec || T.count);
   const st = S.rec
-    ? `${loc(`Enregistrement… ${(total / SR).toFixed(1).replace(".", ",")} s`)}${T.mode === "verse" ? ` · ${loc(label(items()[T.recI ?? T.i] || { n: 0 }))}` : ""}${speech ? "" : ` · ${loc("en attente de voix")}`}${T.mode === "scroll" && T.follow && !(now - (S.voiceAt || -1e9) < 700) ? ` · ${loc("texte en pause")}` : ""}`
+    ? `${loc(`Enregistrement… ${fmtDur(total / SR)}`)}${T.mode === "verse" ? ` · ${loc(label(items()[T.recI ?? T.i] || { n: 0 }))}` : ""}${speech ? "" : ` · ${loc("en attente de voix")}`}${T.mode === "scroll" && T.follow && !(now - (S.voiceAt || -1e9) < 700) ? ` · ${loc("texte en pause")}` : ""}`
     : T.msg;
   if (g("tpSt").textContent !== st) g("tpSt").textContent = st;
   const m = g("mt");

@@ -268,5 +268,12 @@ Atelier.addStrings({
   "Défilement sans enregistrement (P pour arrêter).": ["Scrolling without recording (P to stop).", "Desplazamiento sin grabación (P para detener).", "Deslocamento sem gravação (P para parar)."],
   "Défilement arrêté.": ["Scrolling stopped.", "Desplazamiento detenido.", "Deslocamento parado."],
   "Fin du texte — la prise s’arrêtera au silence.": ["End of text — the take will stop on silence.", "Fin del texto — la toma se detendrá con el silencio.", "Fim do texto — a gravação vai parar no silêncio."],
-  "Verset {0} introuvable.": ["Verse {0} not found.", "Versículo {0} no encontrado.", "Versículo {0} não encontrado."]
+  "Verset {0} introuvable.": ["Verse {0} not found.", "Versículo {0} no encontrado.", "Versículo {0} não encontrado."],
+  // ---- Lecteur des prises, enregistrement sans limite ----
+  "Lecture de la prise": ["Take playback", "Reproducción de la toma", "Reprodução da gravação"],
+  "Position de lecture": ["Playback position", "Posición de reproducción", "Posição de reprodução"],
+  "Arrêter la lecture": ["Stop playback", "Detener la reproducción", "Parar a reprodução"],
+  "Lecture impossible : {e}": ["Cannot play: {e}", "No se puede reproducir: {e}", "Não é possível reproduzir: {e}"],
+  "Enregistrement… {0}": ["Recording… {0}", "Grabando… {0}", "A gravar… {0}"],
+  "Fin de prise au silence (lecteur, par verset)": ["End take on silence (reader, per verse)", "Fin de toma en silencio (lector, por versículo)", "Fim da gravação no silêncio (leitor, por versículo)"],
 });
