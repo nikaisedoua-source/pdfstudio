@@ -27,8 +27,181 @@
   window.addEventListener("storage", function (e) { if (e.key === KEY) apply(stored()); });
   apply(stored());
 
+  // ---------- Langue de l'interface (français, anglais, espagnol, portugais) ----------
+  // Les textes sont écrits en français dans le code ; un dictionnaire (attribut data-i18n de <html>)
+  // donne leur traduction. Il n'est chargé que si une autre langue est choisie.
+  var LKEY = "atelier-lang", LANGS = ["fr", "en", "es", "pt"], COL = { en: 0, es: 1, pt: 2 };
+  function storedLang() {
+    try { var v = localStorage.getItem(LKEY); if (LANGS.indexOf(v) >= 0) return v; } catch (e) {}
+    var list = navigator.languages || [navigator.language || "fr"];
+    for (var i = 0; i < list.length; i++) { var l = String(list[i]).slice(0, 2).toLowerCase(); if (LANGS.indexOf(l) >= 0) return l; }
+    return "fr";
+  }
+  var lang = storedLang(), SRC = {}, dict = null, patterns = [], prefixes = [], dictState = 0, observer = null;
+  root.setAttribute("lang", lang);
+  // Le fichier dictionnaire appelle addStrings en se chargeant : il est donc prêt dès cet appel.
+  function addStrings(obj) { for (var k in obj) SRC[k] = obj[k]; dict = null; dictState = 2; }
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function build() {
+    dict = new Map(); patterns = []; prefixes = [];
+    if (lang === "fr") return;
+    var c = COL[lang];
+    Object.keys(SRC).forEach(function (k) {
+      var v = SRC[k] && SRC[k][c];
+      if (!v) return;
+      if (/\{\w+\}/.test(k)) {
+        var names = [], literal = 0;
+        var re = "^" + k.split(/\{(\w+)\}/).map(function (part, i) {
+          // {n0}, {n1}… n'acceptent qu'un nombre ; {0}, {1}… acceptent n'importe quel texte.
+          if (i % 2) { names.push(part); return /^n\d/.test(part) ? "(\\d[\\d\\s.,\u202f\u00a0]*)" : "([\\s\\S]*?)"; }
+          literal += part.length; return escRe(part);
+        }).join("") + "$";
+        patterns.push({ re: new RegExp(re), names: names, out: v, weight: literal });
+      } else {
+        dict.set(k, v);
+        if (/\s?:$/.test(k)) prefixes.push([k, v]);
+      }
+    });
+    patterns.sort(function (a, b) { return b.weight - a.weight; });
+    prefixes.sort(function (a, b) { return b[0].length - a[0].length; });
+  }
+  function lookup(core, depth) {
+    var hit = dict.get(core);
+    if (hit != null) return hit;
+    for (var i = 0; i < patterns.length; i++) {
+      var p = patterns[i], m = p.re.exec(core);
+      if (!m) continue;
+      return p.out.replace(/\{(\w+)\}/g, function (_, k) {
+        var v = m[p.names.indexOf(k) + 1];
+        return v == null ? "" : depth < 1 ? tr(v, depth + 1) : v;
+      });
+    }
+    for (var j = 0; j < prefixes.length; j++) {
+      var pre = prefixes[j][0];
+      if (core.length > pre.length && core.indexOf(pre) === 0) return prefixes[j][1] + " " + tr(core.slice(pre.length).trim(), depth + 1);
+    }
+    return null;
+  }
+  /** Traduit un texte français dans la langue de l'interface (le texte reste inchangé s'il est inconnu). */
+  function tr(s, depth) {
+    if (lang === "fr" || s == null) return s;
+    s = String(s);
+    if (!/[A-Za-zÀ-ÿ]/.test(s)) return s;
+    if (!dict) build();
+    if (s.indexOf("\n") >= 0 && !/^\s|\s$/.test(s)) return s.split("\n").map(function (x) { return tr(x, depth); }).join("\n");
+    var lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0];
+    var core = s.slice(lead.length, s.length - trail.length).replace(/\s+/g, " ");
+    var out = lookup(core, depth || 0);
+    return out == null ? s : lead + out + trail;
+  }
+  function t(s, vars) {
+    var out = tr(s);
+    return vars ? String(out).replace(/\{(\w+)\}/g, function (_, k) { return vars[k] != null ? vars[k] : ""; }) : out;
+  }
+
+  // Traduction de l'affichage : textes et infobulles, sans jamais toucher aux contenus saisis ou chargés.
+  var ATTRS = ["title", "aria-label", "placeholder", "alt", "data-tip", "data-placeholder"];
+  var SKIP = '[translate="no"],textarea,script,style,code,pre,[contenteditable=""],[contenteditable="true"],.ce-editor';
+  // Les zones de saisie gardent leur contenu, mais leurs infobulles et textes d'exemple sont traduits
+  // (sur la zone elle-même seulement, jamais sur ce que l'utilisateur y a collé).
+  var SKIP_ATTR = '[translate="no"],script,style,code,pre', EDIT = '[contenteditable=""],[contenteditable="true"],.ce-editor';
+  function skipped(el) { return !el || (el.closest && el.closest(SKIP)); }
+  function skippedAttr(el) { return !el || (el.closest && (el.closest(SKIP_ATTR) || (el.parentElement && el.parentElement.closest(EDIT)))); }
+  function doText(n) {
+    var v = n.nodeValue;
+    if (n.__atOut !== v) n.__atFr = v; // nouveau texte écrit par l'application (en français)
+    var out = lang === "fr" ? n.__atFr : tr(n.__atFr);
+    n.__atOut = out;
+    if (out !== v) n.nodeValue = out;
+  }
+  function doAttrs(el) {
+    var store = el.__atAttr || (el.__atAttr = {});
+    for (var i = 0; i < ATTRS.length; i++) {
+      var a = ATTRS[i], v = el.getAttribute(a);
+      if (v == null) continue;
+      var rec = store[a];
+      if (!rec || rec.out !== v) rec = store[a] = { fr: v, out: v };
+      var out = lang === "fr" ? rec.fr : tr(rec.fr);
+      if (out !== v) { rec.out = out; el.setAttribute(a, out); }
+    }
+  }
+  function walk(node) {
+    if (node.nodeType === 3) { if (!skipped(node.parentElement)) doText(node); return; }
+    if (node.nodeType !== 1) return;
+    if (!skippedAttr(node)) doAttrs(node);
+    if (skipped(node) && node.tagName !== "TEXTAREA") return;
+    var tw = document.createTreeWalker(node, 5, null), n;
+    while ((n = tw.nextNode())) {
+      if (n.nodeType === 1) { if (!skippedAttr(n)) doAttrs(n); }
+      else if (n.parentElement && !skipped(n.parentElement)) doText(n);
+    }
+  }
+  var busy = false;
+  function onMutations(list) {
+    if (busy) return;
+    busy = true;
+    try {
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i];
+        if (m.type === "characterData") { if (!skipped(m.target.parentElement)) doText(m.target); }
+        else if (m.type === "attributes") { if (!skippedAttr(m.target)) doAttrs(m.target); }
+        else for (var j = 0; j < m.addedNodes.length; j++) walk(m.addedNodes[j]);
+      }
+    } finally { observer && observer.takeRecords(); busy = false; }
+  }
+  function translateAll() {
+    if (!document.body) return;
+    if (!document.__atTitle) document.__atTitle = document.title;
+    document.title = lang === "fr" ? document.__atTitle : tr(document.__atTitle);
+    busy = true;
+    try { walk(document.body); } finally { observer && observer.takeRecords(); busy = false; }
+    if (!observer && lang !== "fr" && window.MutationObserver) {
+      observer = new MutationObserver(onMutations);
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+    }
+    syncLang();
+  }
+  function loadDict(done) {
+    var src = root.getAttribute("data-i18n");
+    if (dictState === 2 || !src) { done(); return; }
+    var s = document.createElement("script");
+    s.src = src; s.onload = s.onerror = function () { dictState = 2; dict = null; done(); };
+    dictState = 1;
+    document.head.appendChild(s);
+  }
+  // Fenêtres du navigateur (alert, confirm, prompt) traduites elles aussi.
+  ["alert", "confirm", "prompt"].forEach(function (k) {
+    var orig = window[k];
+    if (typeof orig !== "function") return;
+    window[k] = function (msg) { var args = Array.prototype.slice.call(arguments); args[0] = tr(msg); return orig.apply(window, args); };
+  });
+  function setLang(l) {
+    if (LANGS.indexOf(l) < 0) return;
+    try { localStorage.setItem(LKEY, l); } catch (e) {}
+    lang = l; dict = null;
+    root.setAttribute("lang", l);
+    loadDict(function () {
+      translateAll();
+      try { window.dispatchEvent(new CustomEvent("atelier:lang", { detail: { lang: l } })); } catch (e) {}
+    });
+  }
+  function syncLang() {
+    document.querySelectorAll("[data-lang-seg]").forEach(function (seg) {
+      var btns = seg.querySelectorAll("button[data-set-lang]"), idx = 0;
+      btns.forEach(function (b, i) { var on = b.getAttribute("data-set-lang") === lang; b.setAttribute("aria-pressed", String(on)); if (on) idx = i; });
+      seg.style.setProperty("--n", btns.length);
+      seg.style.setProperty("--i", idx);
+    });
+  }
+  // Dictionnaire demandé dès le chargement de la page si la langue n'est pas le français.
+  if (lang !== "fr" && root.getAttribute("data-i18n")) { dictState = 1; document.write('<script src="' + root.getAttribute("data-i18n") + '"><\/script>'); } // sans onload : la CSP de la page interdit les gestionnaires en ligne
+
   var SPRITE = '<symbol id="i-file-pen-line" viewBox="0 0 24 24"><path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2"/><path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 18h1"/></symbol>'
     + '<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>'
+    + '<symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>'
+    + '<symbol id="i-highlighter" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>'
+    + '<symbol id="i-sticky-note" viewBox="0 0 24 24"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></symbol>'
+    + '<symbol id="i-stamp" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.66 0-3 1-3 3s1 2 1 3.5V13"/></symbol>'
     + '<symbol id="i-file-plus" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/></symbol>'
     + '<symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>'
     + '<symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>'
@@ -182,6 +355,8 @@
   function renderPal() {
     var q = norm(pal.querySelector("input").value.trim());
     var all = (typeof palActions === "function" ? palActions() : palActions || []).filter(function (a) { return a && a.label; });
+    // Libellés dans la langue de l'interface ; la recherche accepte aussi les mots français.
+    all = all.map(function (a) { var o = Object.create(a); o.label = tr(a.label); o.group = a.group && tr(a.group); o.keywords = (a.keywords || "") + " " + a.label + (lang === "fr" ? "" : " " + tr(a.keywords || "")); return o; });
     palList = all.filter(function (a) { return !q || norm(a.label + " " + (a.group || "") + " " + (a.keywords || "")).indexOf(q) >= 0; });
     palList.sort(function (a, b) { return (q && norm(a.label).indexOf(q) === 0 ? 0 : 1) - (q && norm(b.label).indexOf(q) === 0 ? 0 : 1); });
     palSel = 0;
@@ -242,6 +417,7 @@
     document.body.insertBefore(holder.firstChild, document.body.firstChild);
     hydrateIcons();
     syncSegs();
+    if (lang !== "fr") translateAll(); else syncLang();
     document.querySelectorAll("[data-fade]").forEach(fade);
 
     document.addEventListener("click", function (e) {
@@ -250,6 +426,8 @@
       if (trigger) { e.preventDefault(); toggleMenu(trigger); return; }
       var setter = t.closest && t.closest("[data-set-mode]");
       if (setter) { setMode(setter.getAttribute("data-set-mode")); return; }
+      var langBtn = t.closest && t.closest("[data-set-lang]");
+      if (langBtn) { setLang(langBtn.getAttribute("data-set-lang")); return; }
       var palBtn = t.closest && t.closest("[data-pal]");
       if (palBtn) { e.preventDefault(); openPal(); return; }
       if (openMenu) {
@@ -283,6 +461,13 @@
     hydrateIcons: hydrateIcons,
     fade: fade,
     palette: function (actions) { palActions = actions; },
+    t: t,
+    tr: function (s) { return tr(s); },
+    lang: function () { return lang; },
+    setLang: setLang,
+    addStrings: addStrings,
+    translate: function (el) { if (lang !== "fr") { busy = true; try { walk(el || document.body); } finally { observer && observer.takeRecords(); busy = false; } } },
+    __dictReady: function () { dictState = 2; dict = null; },
     openPalette: openPal,
     closeMenus: function () { closeMenu(false); },
   };

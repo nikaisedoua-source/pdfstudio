@@ -51,7 +51,12 @@ function estimatedSeconds(count) {
   return Math.max(3, Math.ceil(count * rate * (localeInput.value === "all" ? LOCALES.length : 1) + 3));
 }
 
-function durationLabel(seconds, locale = localeInput.value) {
+// La fenêtre du recueil suit la langue de l'interface ; le livre, lui, garde la langue des prédications choisies.
+function uiKey() {
+  const l = (window.Atelier && Atelier.lang && Atelier.lang()) || "fr";
+  return LANG_UI[`${l}-${l}`] ? `${l}-${l}` : "fr-fr";
+}
+function durationLabel(seconds, locale = uiKey()) {
   const minutes = Math.ceil(seconds / 60);
   if (locale === "en-en") return seconds < 60 ? `about ${seconds} sec` : `about ${minutes} min`;
   if (locale === "es-es") return seconds < 60 ? `unos ${seconds} s` : `unos ${minutes} min`;
@@ -60,14 +65,14 @@ function durationLabel(seconds, locale = localeInput.value) {
 }
 
 function updateEstimate() {
-  const words = LANG_UI[localeInput.value] || LANG_UI["fr-fr"];
+  const ui = uiKey(), words = LANG_UI[ui];
   let count = 0;
   try { count = parseSelection(selectionInput.value).length; } catch (error) { progress.textContent = error.message; return; }
-  if (Number.isInteger(count) && count > 0) progress.textContent = localeInput.value === "fr-fr"
+  if (Number.isInteger(count) && count > 0) progress.textContent = ui === "fr-fr"
     ? `Temps estimé pour ${count} chapitre${count > 1 ? "s" : ""} : ${durationLabel(estimatedSeconds(count))}. ${words.wait}`
-    : localeInput.value === "es-es"
+    : ui === "es-es"
       ? `Tiempo estimado para ${count} predicaciones: ${durationLabel(estimatedSeconds(count))}. ${words.wait}`
-      : localeInput.value === "pt-pt"
+      : ui === "pt-pt"
         ? `Tempo estimado para ${count} pregações: ${durationLabel(estimatedSeconds(count))}. ${words.wait}`
         : `Estimated time for ${count} sermons: ${durationLabel(estimatedSeconds(count))}. ${words.wait}`;
 }
@@ -97,7 +102,7 @@ function selectionLabel(numbers) {
   return ranges.join(", ");
 }
 function applyBookLanguage() {
-  const uiLocale = LANG_UI[localeInput.value] ? localeInput.value : "fr-fr";
+  const uiLocale = uiKey();
   const words = LANG_UI[uiLocale] || LANG_UI["fr-fr"];
   const options = {
     "fr-fr": [["A4 · standard", "A5 · livre", "A6 · poche"], ["Georgia · classique", "Palatino · littéraire", "Garamond · élégant", "Arial · sans serif"], ["Noir et blanc · simple", "Premium · éditorial", "Ultra · haut de gamme"]],
@@ -125,10 +130,11 @@ function applyBookLanguage() {
   $(".book-intro").textContent = words.intro;
   $(".book-footer span").textContent = words.footer;
   generate.textContent = words.action;
-  $("#bookSelectionHelp").textContent = localeInput.value === "en-en" ? "Separate chapter numbers with commas; use a hyphen for a range (for example, 1-10, 15, 20)." : localeInput.value === "es-es" ? "Separe los números con comas; use un guion para indicar un intervalo (por ejemplo: 1-10, 15, 20)." : localeInput.value === "pt-pt" ? "Separe os números por vírgulas; use um hífen para indicar um intervalo (por exemplo: 1-10, 15, 20)." : "Séparez les chapitres par des virgules; utilisez un tiret pour un intervalle (ex. 1-10, 15, 20).";
-  if ($("#bookPrint")) $("#bookPrint").textContent = localeInput.value === "en-en" ? "Open print view" : localeInput.value === "es-es" ? "Abrir vista de impresión" : localeInput.value === "pt-pt" ? "Abrir versão para impressão" : "Ouvrir la version PDF";
-  if ($("#bookDownloadWord")) $("#bookDownloadWord").textContent = (LANG_WORDS[localeInput.value] || LANG_WORDS["fr-fr"]).docx;
-  $("#bookPreviewClose").textContent = localeInput.value === "en-en" ? "Back to options" : localeInput.value === "es-es" ? "Volver a las opciones" : localeInput.value === "pt-pt" ? "Voltar às opções" : "Retour aux options";
+  const ui = uiKey();
+  $("#bookSelectionHelp").textContent = ui === "en-en" ? "Separate chapter numbers with commas; use a hyphen for a range (for example, 1-10, 15, 20)." : ui === "es-es" ? "Separe los números con comas; use un guion para indicar un intervalo (por ejemplo: 1-10, 15, 20)." : ui === "pt-pt" ? "Separe os números por vírgulas; use um hífen para indicar um intervalo (por exemplo: 1-10, 15, 20)." : "Séparez les chapitres par des virgules; utilisez un tiret pour un intervalle (ex. 1-10, 15, 20).";
+  if ($("#bookPrint")) $("#bookPrint").textContent = ui === "en-en" ? "Open print view" : ui === "es-es" ? "Abrir vista de impresión" : ui === "pt-pt" ? "Abrir versão para impressão" : "Ouvrir la version PDF";
+  if ($("#bookDownloadWord")) $("#bookDownloadWord").textContent = (LANG_WORDS[ui] || LANG_WORDS["fr-fr"]).docx;
+  $("#bookPreviewClose").textContent = ui === "en-en" ? "Back to options" : ui === "es-es" ? "Volver a las opciones" : ui === "pt-pt" ? "Voltar às opções" : "Retour aux options";
   [...document.querySelectorAll("#bookDlg .book-fields label")].forEach((field, index) => {
     if (field.firstChild?.nodeType === Node.TEXT_NODE) field.firstChild.nodeValue = words.labels[index];
   });
@@ -166,7 +172,7 @@ function findLanguageCatalog(documentPage) {
 
 function updateLanguagePicker() {
   const selected = localeInput.value;
-  const uiLocale = LANG_UI[selected] ? selected : "fr-fr";
+  const uiLocale = uiKey();
   const allLabels = {
     "fr-fr": `Toutes les langues avec texte · ${LOCALES.length}`,
     "en-en": `All languages with texts · ${LOCALES.length}`,
@@ -179,7 +185,7 @@ function updateLanguagePicker() {
   localeInput.replaceChildren(allOption);
   for (const locale of LOCALES) {
     const count = available.get(locale)?.size || 0;
-    localeInput.add(new Option(`✓ ${LOCAL_LABELS[locale]} · ${count} prédications`, locale));
+    localeInput.add(new Option(`✓ ${LOCAL_LABELS[locale]} · ${count} ${LANG_WORDS[uiLocale].chapters}`, locale));
   }
   localeInput.value = selected === "all" || LOCALES.includes(selected) ? selected : "fr-fr";
   const names = LOCALES.map((locale) => `${LOCAL_LABELS[locale]} (${available.get(locale)?.size || 0})`);
@@ -245,7 +251,7 @@ async function loadChapterList() {
   if (loadingList) { pendingListLoad = true; return; }
   loadingList = true;
   const requestedLocale = localeInput.value;
-  current.textContent = (LANG_UI[localeInput.value] || LANG_UI["fr-fr"]).loading;
+  current.textContent = LANG_UI[uiKey()].loading;
   generate.disabled = true;
   try {
     await discoverTextLanguages();
@@ -559,7 +565,7 @@ async function compile() {
     let done = 0;
     for (const locale of locales) {
       const sermons = [];
-      const uiText = LANG_UI[localeInput.value] || LANG_UI[locale] || LANG_UI["fr-fr"];
+      const uiText = LANG_UI[uiKey()];
       for (const number of selectedNumbers) {
         progress.textContent = `${LOCAL_LABELS[locale]} · ${uiText.preparing} Kc.${number} · ${done}/${total} · ${durationLabel(Math.max(1, Math.ceil((total - done) * secondsPerChapter)))} ${uiText.remaining}`;
         progressbar.value = done;
@@ -593,9 +599,7 @@ async function compile() {
     }
     resultActions.hidden = false;
     progressbar.hidden = true;
-    progress.textContent = localeInput.value === "all"
-      ? "Les éditions PDF et DOCX sont prêtes pour toutes les langues sélectionnées."
-      : (LANG_UI[locales[0]] || LANG_UI["fr-fr"]).ready;
+    progress.textContent = LANG_UI[uiKey()].ready;
   } catch (error) {
     completedBooks = new Map();
     resultActions.hidden = true;
@@ -651,6 +655,8 @@ function clearPreparedBook() {
   resultActions.replaceChildren();
 }
 localeInput.addEventListener("change", () => { clearPreparedBook(); applyBookLanguage(); loadChapterList(); });
+// Langue de l'interface changée depuis le menu : la fenêtre du recueil suit, sans toucher au livre préparé.
+window.addEventListener("atelier:lang", () => { applyBookLanguage(); updateLanguagePicker(); updateEstimate(); });
 selectionInput.addEventListener("input", () => { clearPreparedBook(); updateEstimate(); });
 [paperInput, fontInput, fontSizeInput, styleInput].forEach((select) => select.addEventListener("change", clearPreparedBook));
 generate.addEventListener("click", compile);
